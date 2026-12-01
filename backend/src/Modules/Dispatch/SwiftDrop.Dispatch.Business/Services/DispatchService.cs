@@ -4,13 +4,14 @@ using SwiftDrop.Dispatch.Contracts;
 using SwiftDrop.Dispatch.Data.Entities;
 using SwiftDrop.Dispatch.Data.Repositories;
 using SwiftDrop.Parcels.Contracts;
+using SwiftDrop.Identity.Contracts;
 
 namespace SwiftDrop.Dispatch.Business.Services;
 
 internal sealed class DispatchService(IDispatchRepository repository,
     ICourierEligibilityGateway couriers, IParcelAssignmentGateway parcels,
     IZoneLookup zones, IParcelDispatchDirectory parcelDirectory,
-    ILogger<DispatchService> logger) : IDispatchService
+    ILogger<DispatchService> logger, ICourierAccountProvisioner accountProvisioner) : IDispatchService
 {
     public async Task<UnassignedParcelPage> ListUnassignedAsync(Guid? zoneId, DateTimeOffset? from,
         DateTimeOffset? to, int page, int pageSize, CancellationToken ct)
@@ -89,6 +90,30 @@ internal sealed class DispatchService(IDispatchRepository repository,
             return CourierProfileResult.Fail(DispatchFailure.CourierAlreadyRegistered);
         }
         return await ToDtoAsync(profile, ct);
+    }
+
+    public async Task<CourierRegistrationResult> RegisterNewCourierAsync(string fullName, string email,
+        string vehicleType, string licensePlate, CancellationToken ct)
+    {
+        var account = await accountProvisioner.CreateCourierAsync(fullName, email, ct);
+        if (account.EmailAlreadyExists) return CourierRegistrationResult.Fail(DispatchFailure.CourierAccountAlreadyExists);
+        if (!account.IsSuccess) throw new InvalidOperationException("Courier account provisioning returned an incomplete result.");
+
+        try
+        {
+            var registration = await RegisterCourierAsync(account.UserId!.Value, null, vehicleType, licensePlate, ct);
+            if (!registration.IsSuccess)
+            {
+                await accountProvisioner.DeactivateCourierAsync(account.UserId.Value, CancellationToken.None);
+                return CourierRegistrationResult.Fail(registration.Failure!.Value);
+            }
+            return CourierRegistrationResult.Success(registration.Profile!, account.InitialPassword!);
+        }
+        catch
+        {
+            await accountProvisioner.DeactivateCourierAsync(account.UserId!.Value, CancellationToken.None);
+            throw;
+        }
     }
 
     public async Task<CourierProfileResult> UpdateCourierAsync(Guid courierId, Guid? zoneId, bool? isAvailable,

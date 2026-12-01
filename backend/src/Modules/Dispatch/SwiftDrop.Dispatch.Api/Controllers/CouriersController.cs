@@ -14,6 +14,7 @@ namespace SwiftDrop.Dispatch.Api.Controllers;
 [Produces("application/json")]
 public sealed class CouriersController(IDispatchService dispatch,
     IValidator<RegisterCourierRequest> registerValidator,
+    IValidator<RegisterNewCourierRequest> registerNewValidator,
     IValidator<UpdateCourierRequest> updateValidator,
     IValidator<ListCouriersRequest> listValidator) : ControllerBase
 {
@@ -36,6 +37,22 @@ public sealed class CouriersController(IDispatchService dispatch,
             request.VehicleType, request.LicensePlate, ct);
         if (!result.IsSuccess) throw ToException(result.Failure!.Value);
         return CreatedAtAction(nameof(List), new { }, result.Profile);
+    }
+
+    [HttpPost("register")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<ActionResult<CourierRegistrationResponse>> RegisterNew(RegisterNewCourierRequest request, CancellationToken ct)
+    {
+        await ValidateAsync(registerNewValidator, request, ct);
+        var result = await dispatch.RegisterNewCourierAsync(request.FullName, request.Email,
+            request.VehicleType, request.LicensePlate, ct);
+        if (!result.IsSuccess)
+        {
+            if (result.Failure == DispatchFailure.CourierAccountAlreadyExists)
+                throw new ConflictException("An account already exists for this email address.");
+            throw ToException(result.Failure!.Value);
+        }
+        return CreatedAtAction(nameof(List), new { }, new CourierRegistrationResponse(result.Profile!, result.InitialPassword!));
     }
 
     [HttpPatch("{courierId:guid}")]
@@ -73,3 +90,5 @@ public sealed class CouriersController(IDispatchService dispatch,
         if (!result.IsValid) throw new BadRequestException(string.Join(" ", result.Errors.Select(e => e.ErrorMessage)));
     }
 }
+
+public sealed record CourierRegistrationResponse(SwiftDrop.Dispatch.Contracts.CourierProfileDto Courier, string InitialPassword);
