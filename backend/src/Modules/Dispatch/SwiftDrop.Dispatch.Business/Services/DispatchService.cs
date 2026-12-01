@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 using SwiftDrop.Dispatch.Contracts;
 using SwiftDrop.Dispatch.Data.Entities;
 using SwiftDrop.Dispatch.Data.Repositories;
@@ -13,6 +14,9 @@ internal sealed class DispatchService(IDispatchRepository repository,
     IZoneLookup zones, IParcelDispatchDirectory parcelDirectory,
     ILogger<DispatchService> logger, ICourierAccountProvisioner accountProvisioner) : IDispatchService
 {
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> CourierAssignmentGates = new();
+    private static readonly TimeZoneInfo CourierBusinessTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Colombo");
+
     public async Task<UnassignedParcelPage> ListUnassignedAsync(Guid? zoneId, DateTimeOffset? from,
         DateTimeOffset? to, int page, int pageSize, CancellationToken ct)
     {
@@ -42,24 +46,48 @@ internal sealed class DispatchService(IDispatchRepository repository,
     public async Task<DispatchResult<AssignmentDto>> AssignAsync(Guid parcelId, Guid courierId,
         Guid assignedBy, CancellationToken ct)
     {
-        var assignment = await repository.GetAsync(parcelId, ct);
-        if (assignment is null) return DispatchResult<AssignmentDto>.Fail(DispatchFailure.ParcelNotFound);
-        if (assignment.State != AssignmentStates.Unassigned)
-            return DispatchResult<AssignmentDto>.Fail(DispatchFailure.ParcelNotAssignable);
-        if (!await couriers.IsEligibleAsync(courierId, ct))
-            return DispatchResult<AssignmentDto>.Fail(DispatchFailure.CourierNotEligible);
-        var courierProfile = await repository.GetCourierProfileAsync(courierId, ct);
-        if (courierProfile is null || !courierProfile.IsAvailable)
-            return DispatchResult<AssignmentDto>.Fail(DispatchFailure.CourierNotEligible);
-        var parcelAssignment = await parcels.AssignAsync(parcelId, courierId, ct);
-        if (parcelAssignment is null)
-            return DispatchResult<AssignmentDto>.Fail(DispatchFailure.ParcelNotAssignable);
+        var gate = CourierAssignmentGates.GetOrAdd(courierId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var assignment = await repository.GetAsync(parcelId, ct);
+            if (assignment is null) return DispatchResult<AssignmentDto>.Fail(DispatchFailure.ParcelNotFound);
+            if (assignment.State != AssignmentStates.Unassigned)
+                return DispatchResult<AssignmentDto>.Fail(DispatchFailure.ParcelNotAssignable);
+            if (!await couriers.IsEligibleAsync(courierId, ct))
+                return DispatchResult<AssignmentDto>.Fail(DispatchFailure.CourierNotEligible);
+            var courierProfile = await repository.GetCourierProfileAsync(courierId, ct);
+            if (courierProfile is null || !courierProfile.IsAvailable)
+                return DispatchResult<AssignmentDto>.Fail(DispatchFailure.CourierNotEligible);
 
-        await repository.RecordCourierAssignmentAsync(parcelId, courierId, assignedBy,
-            parcelAssignment.AssignedAtUtc, ct);
+            // Parcels is the authoritative source for assignment timestamps, including
+            // deliveries already completed today. Count assignments, not active load.
+            var now = DateTimeOffset.UtcNow;
+            var localNow = TimeZoneInfo.ConvertTime(now, CourierBusinessTimeZone);
+            var localDate = localNow.Date;
+            var localStart = new DateTimeOffset(localDate, CourierBusinessTimeZone.GetUtcOffset(localDate));
+            var dayStartUtc = localStart.ToUniversalTime();
+            var nextDayStartUtc = localStart.AddDays(1).ToUniversalTime();
+            var parcelSnapshot = await parcelDirectory.GetDispatchSnapshotAsync(ct);
+            var assignedToday = (parcelSnapshot ?? Array.Empty<DispatchableParcelSnapshot>()).Count(x =>
+                x.CourierId == courierId && x.AssignedAtUtc >= dayStartUtc && x.AssignedAtUtc < nextDayStartUtc);
+            if (assignedToday >= DispatchLimits.DailyCourierParcelLimit)
+                return DispatchResult<AssignmentDto>.Fail(DispatchFailure.CourierDailyAssignmentLimitReached);
 
-        return DispatchResult<AssignmentDto>.Success(new(parcelId, courierId, assignedBy,
-            parcelAssignment.AssignedAtUtc));
+            var parcelAssignment = await parcels.AssignAsync(parcelId, courierId, ct);
+            if (parcelAssignment is null)
+                return DispatchResult<AssignmentDto>.Fail(DispatchFailure.ParcelNotAssignable);
+
+            await repository.RecordCourierAssignmentAsync(parcelId, courierId, assignedBy,
+                parcelAssignment.AssignedAtUtc, ct);
+
+            return DispatchResult<AssignmentDto>.Success(new(parcelId, courierId, assignedBy,
+                parcelAssignment.AssignedAtUtc));
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     public async Task<CourierProfileResult> RegisterCourierAsync(Guid courierId, Guid? zoneId,

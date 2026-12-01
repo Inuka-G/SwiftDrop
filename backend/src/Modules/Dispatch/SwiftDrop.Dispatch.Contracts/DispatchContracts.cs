@@ -10,8 +10,14 @@ public sealed record DispatchParcelPage(IReadOnlyList<DispatchParcelDto> Items, 
 public sealed record AssignCourierCommand(Guid CourierId, Guid AssignedBy);
 public sealed record AssignmentDto(Guid ParcelId, Guid CourierId, Guid AssignedBy, DateTimeOffset AssignedAt);
 
+public static class DispatchLimits
+{
+    public const int DailyCourierParcelLimit = 20;
+}
+
 public enum DispatchFailure { ParcelNotFound, ParcelNotAssignable, CourierNotEligible, ConcurrencyConflict,
-    CourierAlreadyRegistered, CourierProfileNotFound, CourierHasActiveDeliveries, ZoneNotFound, CourierAccountAlreadyExists }
+    CourierAlreadyRegistered, CourierProfileNotFound, CourierHasActiveDeliveries, ZoneNotFound, CourierAccountAlreadyExists,
+    CourierDailyAssignmentLimitReached }
 public sealed record DispatchResult<T>(T? Value, DispatchFailure? Failure)
 {
     public bool IsSuccess => Failure is null;
