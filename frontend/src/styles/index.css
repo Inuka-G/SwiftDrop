@@ -2418,6 +2418,31 @@ h1 {
   color: var(--color-outline);
 }
 
+.admin-form-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--dashboard-measure-2-5);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid transparent;
+  border-radius: var(--radius-default);
+  color: var(--color-on-surface);
+  background: var(--color-surface-container-low);
+  font-family: var(--font-body);
+  font-size: var(--dashboard-measure-0-82);
+  font-weight: 400;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.admin-form-control::placeholder {
+  color: var(--color-outline);
+}
+
+.admin-form-control:focus {
+  border-color: var(--dashboard-primary);
+  box-shadow: 0 0 0 var(--zones-focus-ring) var(--dashboard-primary-soft);
+  outline: 0;
+}
+
 .courier-count-label {
   color: var(--color-outline);
   font-family: var(--font-label);

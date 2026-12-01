@@ -174,6 +174,7 @@ internal sealed class DispatchService(IDispatchRepository repository,
 
     public async Task<DispatchDashboardSummary> GetDashboardSummaryAsync(CancellationToken ct)
     {
+        await RefreshProjectionAsync(ct);
         var summary = await repository.GetDashboardSummaryAsync(ct);
         return new(summary.Unassigned, summary.AvailableCouriers, summary.CouriersWithActiveDeliveries,
             summary.ActiveDeliveries, summary.TotalCouriers);

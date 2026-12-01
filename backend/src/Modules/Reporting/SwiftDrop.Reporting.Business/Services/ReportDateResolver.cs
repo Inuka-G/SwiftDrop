@@ -7,5 +7,8 @@ internal interface IReportDateResolver
 
 internal sealed class ReportDateResolver : IReportDateResolver
 {
-    public DateOnly FromUtc(DateTimeOffset timestamp) => DateOnly.FromDateTime(timestamp.UtcDateTime);
+    private static readonly TimeZoneInfo ReportingTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Colombo");
+
+    public DateOnly FromUtc(DateTimeOffset timestamp) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timestamp, ReportingTimeZone).DateTime);
 }

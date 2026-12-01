@@ -15,10 +15,13 @@ internal sealed class ParcelService(
     IParcelRepository repository,
     IPricingService pricingService,
 
-    IEventPublisher eventPublisher) : IParcelService, IParcelDispatchDirectory
+    IEventPublisher eventPublisher) : IParcelService, IParcelDispatchDirectory, IParcelReportingDirectory
 {
     public Task<IReadOnlyList<DispatchableParcelSnapshot>> GetDispatchSnapshotAsync(CancellationToken ct) =>
         repository.GetDispatchSnapshotAsync(ct);
+
+    public Task<IReadOnlyList<ParcelReportingSnapshot>> GetReportingSnapshotAsync(CancellationToken ct) =>
+        repository.GetReportingSnapshotAsync(ct);
 
     public Task<ParcelCreatedResponse> CreateParcelAsync(Guid customerId, CreateParcelRequest req, CancellationToken ct) =>
         CreateParcelAsync(customerId, null, req, ct);
