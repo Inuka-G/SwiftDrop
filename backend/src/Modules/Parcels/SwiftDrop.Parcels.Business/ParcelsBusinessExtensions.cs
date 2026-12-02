@@ -8,7 +8,6 @@ using SwiftDrop.Parcels.Business.Validation;
 using SwiftDrop.Parcels.Contracts;
 using SwiftDrop.Parcels.Contracts.Dtos;
 using SwiftDrop.Parcels.Data;
-using SwiftDrop.SharedKernel.Messaging;
 
 namespace SwiftDrop.Parcels.Business;
 
@@ -19,6 +18,9 @@ public static class ParcelsBusinessExtensions
         services.AddParcelsData(config);
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IParcelService, ParcelService>();
+        services.AddScoped<IParcelDispatchDirectory>(sp => (IParcelDispatchDirectory)sp.GetRequiredService<IParcelService>());
+        services.AddScoped<IParcelReportingDirectory>(sp => (IParcelReportingDirectory)sp.GetRequiredService<IParcelService>());
+        services.AddScoped<IMerchantOrderQueries>(sp => sp.GetRequiredService<IParcelService>());
         services.AddScoped<IValidator<CreateParcelRequest>, CreateParcelValidator>();
 
         // Parcel lifecycle (courier status updates, proof, failure reports)
@@ -32,7 +34,6 @@ public static class ParcelsBusinessExtensions
         services.Configure<OutboxOptions>(config.GetSection(OutboxOptions.SectionName));
         services.AddScoped<OutboxDispatcher>();
         services.AddHostedService<OutboxProcessor>();
-        services.AddIntegrationEventPublisherFallback();
         return services;
     }
 

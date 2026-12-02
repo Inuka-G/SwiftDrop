@@ -1,6 +1,8 @@
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SwiftDrop.Merchants.Business.Dtos;
 using SwiftDrop.Merchants.Business.Services;
 using SwiftDrop.SharedKernel.Authorization;
@@ -9,7 +11,9 @@ using SwiftDrop.SharedKernel.Exceptions;
 namespace SwiftDrop.Merchants.Api.Controllers;
 
 [ApiController]
+[ApiVersion("1.0")]
 [Route("api/v1/merchants")]
+[EnableRateLimiting("general")]
 [Produces("application/json")]
 public sealed class MerchantsController(IMerchantService merchantService) : ControllerBase
 {
@@ -66,6 +70,20 @@ public sealed class MerchantsController(IMerchantService merchantService) : Cont
         return Ok(merchant);
     }
 
+    [HttpPut("me")]
+    [Authorize]
+    [ProducesResponseType<MerchantDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateMyMerchantProfile([FromBody] UpdateMerchantProfileCommand command, CancellationToken ct)
+    {
+        var userId = User.GetUserId() ?? throw new UnauthorizedException("The token has no user id.");
+        var merchant = await merchantService.GetByUserIdAsync(userId, ct)
+            ?? throw new NotFoundException("No merchant profile found for current user.");
+
+        var updated = await merchantService.UpdateProfileAsync(merchant.Id, command, ct);
+        return Ok(updated);
+    }
+
     [HttpGet("{id:guid}")]
     [Authorize(Roles = Roles.Admin)]
     [ProducesResponseType<MerchantDto>(StatusCodes.Status200OK)]
@@ -78,6 +96,7 @@ public sealed class MerchantsController(IMerchantService merchantService) : Cont
 
     [HttpPost("api-keys")]
     [Authorize]
+    [EnableRateLimiting("merchant-auth")]
     [ProducesResponseType<CreatedApiKeyDto>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateApiKey([FromBody] CreateApiKeyCommand command, CancellationToken ct)
     {
@@ -117,6 +136,7 @@ public sealed class MerchantsController(IMerchantService merchantService) : Cont
 
     [HttpPost("oauth-clients")]
     [Authorize]
+    [EnableRateLimiting("merchant-auth")]
     [ProducesResponseType<CreatedClientCredentialDto>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateOAuthClient([FromBody] CreateClientCredentialCommand command, CancellationToken ct)
     {

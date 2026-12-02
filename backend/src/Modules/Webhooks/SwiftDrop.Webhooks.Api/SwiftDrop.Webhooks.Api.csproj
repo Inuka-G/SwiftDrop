@@ -1,8 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\SwiftDrop.Webhooks.Business\SwiftDrop.Webhooks.Business.csproj" />
     <ProjectReference Include="..\SwiftDrop.Webhooks.Contracts\SwiftDrop.Webhooks.Contracts.csproj" />
+    <ProjectReference Include="..\..\Merchants\SwiftDrop.Merchants.Contracts\SwiftDrop.Merchants.Contracts.csproj" />
     <ProjectReference Include="..\..\..\SharedKernel\SwiftDrop.SharedKernel\SwiftDrop.SharedKernel.csproj" />
   </ItemGroup>
 
@@ -11,6 +12,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Asp.Versioning.Mvc" Version="10.2.1" />
+  </ItemGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

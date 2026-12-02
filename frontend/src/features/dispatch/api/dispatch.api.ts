@@ -1,7 +1,7 @@
 import { apiClient } from '../../../lib/axios'
 import { USE_MOCKS } from '../../../lib/constants'
-import type { AssignmentDto, CourierDto, CourierPageDto, CourierWorkloadPageDto, DispatchDashboardSummary, DispatchFilters, RegisterCourierRequest, UnassignedParcelPageDto, UpdateCourierRequest } from '../types/dispatch.types'
-import { assignMockParcel, getMockCourierPage, getMockCourierWorkloadPage, getMockUnassigned, registerMockCourier, updateMockCourier } from './dispatch.mocks'
+import type { AssignmentDto, CourierDto, CourierPageDto, CourierRegistrationResultDto, CourierWorkloadPageDto, DispatchDashboardSummary, DispatchFilters, DispatchParcelPageDto, RegisterCourierRequest, UnassignedParcelPageDto, UpdateCourierRequest } from '../types/dispatch.types'
+import { assignMockParcel, deleteMockCourier, getMockCourierPage, getMockCourierWorkloadPage, getMockUnassigned, registerMockCourier, updateMockCourier } from './dispatch.mocks'
 import { filtersToQueryParams } from '../utils/dispatchBoard.utils'
 
 export async function getDispatchSummary(): Promise<DispatchDashboardSummary> {
@@ -18,6 +18,13 @@ export async function getUnassignedParcelsPage(filters: DispatchFilters, page: n
   if (USE_MOCKS) return getMockUnassigned({ from: params.from ?? '', to: params.to ?? '' }, page, pageSize)
   const { data } = await apiClient.get<UnassignedParcelPageDto>('/dispatch/parcels/unassigned', {
     params,
+  })
+  return data
+}
+
+export async function getDispatchParcelsPage(page: number, pageSize: number, assignmentState?: string): Promise<DispatchParcelPageDto> {
+  const { data } = await apiClient.get<DispatchParcelPageDto>('/dispatch/parcels', {
+    params: { page, pageSize, assignmentState },
   })
   return data
 }
@@ -44,14 +51,9 @@ export async function getCourierWorkloadPage(): Promise<CourierWorkloadPageDto> 
     : (await apiClient.get<CourierWorkloadPageDto>('/dispatch/couriers', { params: { page: 1, pageSize: 100 } })).data
 }
 
-export async function registerCourier(request: RegisterCourierRequest): Promise<CourierDto> {
+export async function registerCourier(request: RegisterCourierRequest): Promise<CourierRegistrationResultDto> {
   if (USE_MOCKS) return registerMockCourier(request)
-  const { data } = await apiClient.post<CourierDto>('/dispatch/couriers', {
-    courierId: request.userId,
-    ...(request.zoneId ? { zoneId: request.zoneId } : {}),
-    ...(request.vehicleType ? { vehicleType: request.vehicleType } : {}),
-    ...(request.licensePlate ? { licensePlate: request.licensePlate } : {}),
-  })
+  const { data } = await apiClient.post<CourierRegistrationResultDto>('/dispatch/couriers/register', request)
   return data
 }
 
@@ -59,6 +61,11 @@ export async function updateCourier(courierId: string, request: UpdateCourierReq
   if (USE_MOCKS) return updateMockCourier(courierId, request)
   const { data } = await apiClient.patch<CourierDto>(`/dispatch/couriers/${courierId}`, request)
   return data
+}
+
+export async function deleteCourier(courierId: string): Promise<void> {
+  if (USE_MOCKS) return deleteMockCourier(courierId)
+  await apiClient.delete(`/dispatch/couriers/${courierId}`)
 }
 
 export async function assignParcel(parcelId: string, courierId: string): Promise<AssignmentDto> {

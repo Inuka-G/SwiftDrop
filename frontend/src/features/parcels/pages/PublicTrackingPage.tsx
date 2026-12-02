@@ -1,8 +1,9 @@
-
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { parcelsApi } from '../api/parcels.api'
 import type { PublicTrackingDto } from '../types/parcel.types'
+import { createSignalRConnection } from '../../../integrations/signalr/connection'
+import { onDeliveryStatusUpdated } from '../../../integrations/signalr/eventHandlers'
 
 export function PublicTrackingPage() {
   const { trackingNumber: urlTrackingNumber } = useParams()
@@ -53,6 +54,157 @@ export function PublicTrackingPage() {
       cancelled = true
     }
   }, [urlTrackingNumber])
+
+  // Listen for real-time delivery status updates.
+  useEffect(() => {
+    const activeTrackingNumber = parcel?.trackingNumber
+
+    if (!activeTrackingNumber) return
+
+    const connection = createSignalRConnection()
+    let disposed = false
+    let subscribed = false
+    let subscriptionInProgress: Promise<void> | null = null
+    let initialRetryTimer: ReturnType<typeof setTimeout> | undefined
+    let reconnectGeneration = 0
+
+    const normalizeTrackingNumber = (value: string) =>
+      value.trim().toUpperCase()
+
+    const unsubscribeFromEvents = onDeliveryStatusUpdated(
+      connection,
+      (update) => {
+        if (
+          normalizeTrackingNumber(update.trackingNumber) !==
+            normalizeTrackingNumber(activeTrackingNumber)
+        ) {
+          return
+        }
+
+        setParcel((currentParcel) => {
+          if (
+            !currentParcel ||
+            normalizeTrackingNumber(currentParcel.trackingNumber) !==
+              normalizeTrackingNumber(activeTrackingNumber)
+          ) {
+            return currentParcel
+          }
+
+          return {
+            ...currentParcel,
+            currentStatus: update.status,
+            updatedAtUtc: update.statusChangedAtUtc,
+          }
+        })
+      },
+    )
+
+    const subscribeToActiveTracking = async () => {
+      if (disposed || connection.state !== 'Connected' || subscribed) return
+      if (subscriptionInProgress) {
+        await subscriptionInProgress
+        if (!subscribed) return subscribeToActiveTracking()
+        return
+      }
+
+      const generation = reconnectGeneration
+      subscriptionInProgress = connection
+        .invoke('SubscribeToTracking', activeTrackingNumber)
+        .then(() => {
+          if (
+            !disposed &&
+            connection.state === 'Connected' &&
+            generation === reconnectGeneration
+          ) {
+            subscribed = true
+          }
+        })
+        .finally(() => {
+          subscriptionInProgress = null
+        })
+
+      return subscriptionInProgress
+    }
+
+    const handleReconnecting = () => {
+      reconnectGeneration += 1
+      subscribed = false
+    }
+
+    const handleReconnected = () => {
+      subscribed = false
+      void subscribeToActiveTracking().catch((error) => {
+        if (!disposed) {
+          console.error('SignalR tracking resubscription failed:', error)
+        }
+      })
+    }
+
+    const handleClose = () => {
+      subscribed = false
+    }
+
+    connection.onreconnecting(handleReconnecting)
+    connection.onreconnected(handleReconnected)
+    connection.onclose(handleClose)
+
+    const startConnection = async () => {
+      const maxInitialAttempts = 4
+
+      for (let attempt = 1; attempt <= maxInitialAttempts; attempt += 1) {
+        if (disposed) return
+
+        try {
+          if (connection.state === 'Disconnected') {
+            await connection.start()
+          }
+
+          if (disposed) return
+
+          await subscribeToActiveTracking()
+          console.log(`Subscribed to tracking updates: ${activeTrackingNumber}`)
+          return
+        } catch (error) {
+          if (disposed) return
+
+          if (attempt === maxInitialAttempts) {
+            console.error('SignalR connection failed after retries:', error)
+            return
+          }
+
+          const delayMs = Math.min(1000 * 2 ** (attempt - 1), 8000)
+          await new Promise<void>((resolve) => {
+            initialRetryTimer = setTimeout(resolve, delayMs)
+          })
+        }
+      }
+    }
+
+    void startConnection()
+
+    return () => {
+      disposed = true
+      if (initialRetryTimer) clearTimeout(initialRetryTimer)
+      unsubscribeFromEvents()
+
+      void (async () => {
+        try {
+          if (subscribed && connection.state === 'Connected') {
+            await connection.invoke(
+              'UnsubscribeFromTracking',
+              activeTrackingNumber,
+            )
+          }
+        } catch (error) {
+          console.error('SignalR unsubscribe failed:', error)
+        } finally {
+          if (connection.state !== 'Disconnected') {
+            await connection.stop()
+          }
+        }
+      })()
+    }
+  }, [parcel?.trackingNumber])
 
   // Manually track a parcel using the search form.
   const handleTrack = async (event: FormEvent<HTMLFormElement>) => {

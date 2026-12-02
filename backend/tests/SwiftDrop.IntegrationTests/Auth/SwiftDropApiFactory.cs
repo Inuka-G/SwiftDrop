@@ -22,6 +22,7 @@ public sealed class SwiftDropApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ConnectionStrings__Reporting", $"Data Source={Path.Combine(folder, "reporting.db")}");
         Environment.SetEnvironmentVariable("ConnectionStrings__Merchants", $"Data Source={Path.Combine(folder, "merchants.db")}");
         Environment.SetEnvironmentVariable("ConnectionStrings__Parcels", $"Data Source={Path.Combine(folder, "parcels.db")}");
+        Environment.SetEnvironmentVariable("ConnectionStrings__Webhooks", $"Data Source={Path.Combine(folder, "webhooks.db")}");
         Environment.SetEnvironmentVariable("Parcels__ProofStoragePath", Path.Combine(folder, "proofs"));
         Environment.SetEnvironmentVariable("Parcels__Outbox__PollingIntervalMs", "100");
 
@@ -74,7 +75,9 @@ internal sealed class TestCourierIdentityGateway : ICourierEligibilityGateway
 
 internal sealed class TestParcelAssignmentGateway : IParcelAssignmentGateway
 {
-    public Task<bool> AssignAsync(Guid parcelId, Guid courierId, CancellationToken ct) => Task.FromResult(true);
+    public Task<SwiftDrop.Parcels.Contracts.CourierAssignmentResult?> AssignAsync(Guid parcelId, Guid courierId, CancellationToken ct) =>
+        Task.FromResult<SwiftDrop.Parcels.Contracts.CourierAssignmentResult?>(
+            new(Guid.NewGuid(), DateTimeOffset.UtcNow));
 }
 
 internal sealed class TestDispatchEventPublisher : IDispatchEventPublisher

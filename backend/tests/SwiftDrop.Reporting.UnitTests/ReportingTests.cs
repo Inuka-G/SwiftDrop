@@ -138,6 +138,53 @@ public sealed class ReportingTests
         }
     }
 
+    [Fact]
+    public async Task InitializeReportingDataAsync_upgrades_legacy_processed_events_column()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"reporting-legacy-{Guid.NewGuid():N}.db");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddDbContext<ReportingDbContext>(o => o.UseSqlite($"Data Source={path}"));
+            services.AddScoped<IReportingRepository, ReportingRepository>();
+            await using var sp = services.BuildServiceProvider();
+
+            using (var setupScope = sp.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<ReportingDbContext>();
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE "daily_statistics" (
+                        "Date" TEXT NOT NULL CONSTRAINT "PK_daily_statistics" PRIMARY KEY,
+                        "CreatedCount" INTEGER NOT NULL,
+                        "DeliveredCount" INTEGER NOT NULL,
+                        "FailedCount" INTEGER NOT NULL,
+                        "UpdatedAt" INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE TABLE "processed_events" (
+                        "EventId" TEXT NOT NULL CONSTRAINT "PK_processed_events" PRIMARY KEY,
+                        "ProcessedAtUtc" TEXT NOT NULL
+                    );
+                    """);
+            }
+
+            await sp.InitializeReportingDataAsync(seedSampleData: false);
+
+            using var testScope = sp.CreateScope();
+            var repo = testScope.ServiceProvider.GetRequiredService<IReportingRepository>();
+            var eventId = Guid.NewGuid();
+            var date = new DateOnly(2026, 6, 1);
+            await repo.ApplyEventAsync(eventId, date, 1, 0, 0, default);
+            await repo.ApplyEventAsync(eventId, date, 1, 0, 0, default);
+
+            var dbVerify = testScope.ServiceProvider.GetRequiredService<ReportingDbContext>();
+            Assert.Equal(1, (await dbVerify.DailyStatistics.AsNoTracking().SingleAsync(x => x.Date == date)).CreatedCount);
+        }
+        finally
+        {
+            try { File.Delete(path); } catch (IOException) { }
+        }
+    }
+
     private static DateOnly? Parse(string? value) => value is null ? null : DateOnly.Parse(value);
 
     private sealed class Harness : IAsyncDisposable

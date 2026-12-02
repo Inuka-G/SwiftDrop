@@ -16,12 +16,48 @@ internal sealed class ParcelRepository(ParcelsDbContext db) : IParcelRepository
     public Task<Parcel?> GetByTrackingNumberAsync(string trackingNumber, CancellationToken ct) =>
         db.Parcels.AsNoTracking().FirstOrDefaultAsync(p => p.TrackingNumber == trackingNumber, ct);
 
+    public Task<Parcel?> GetMerchantOrderAsync(Guid merchantId, Guid parcelId, CancellationToken ct) =>
+        db.Parcels.AsNoTracking().SingleOrDefaultAsync(p => p.MerchantId == merchantId && p.Id == parcelId, ct);
+
+    public async Task<(IReadOnlyList<Parcel> Items, int TotalCount)> ListMerchantOrdersAsync(
+        Guid merchantId, string? status, int offset, int limit, CancellationToken ct)
+    {
+        var query = db.Parcels.AsNoTracking().Where(p => p.MerchantId == merchantId);
+        if (status is not null)
+            query = query.Where(p => p.CurrentStatus == status);
+
+        var count = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(p => p.CreatedAtUtc).ThenByDescending(p => p.Id)
+            .Skip(offset).Take(limit).ToListAsync(ct);
+        return (items, count);
+    }
+
     public async Task<IReadOnlyList<Parcel>> GetByCustomerIdAsync(Guid customerId, CancellationToken ct) =>
         await db.Parcels
             .AsNoTracking()
             .Where(p => p.CustomerId == customerId)
             .OrderByDescending(p => p.CreatedAtUtc)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<DispatchableParcelSnapshot>> GetDispatchSnapshotAsync(CancellationToken ct) =>
+        await db.Parcels.AsNoTracking()
+            .OrderBy(p => p.CreatedAtUtc)
+            .Select(p => new DispatchableParcelSnapshot(p.Id, p.TrackingNumber, p.ZoneId,
+                new DateTimeOffset(p.CreatedAtUtc), p.CurrentStatus, p.CourierId,
+                p.AssignedAtUtc.HasValue ? new DateTimeOffset(p.AssignedAtUtc.Value) : null,
+                p.WeightKg, p.SizeCategory))
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ParcelReportingSnapshot>> GetReportingSnapshotAsync(CancellationToken ct)
+    {
+        var parcels = await db.Parcels.AsNoTracking()
+            .Select(p => new { p.Id, p.CreatedAtUtc, p.UpdatedAtUtc, p.CurrentStatus })
+            .ToListAsync(ct);
+        return parcels.Select(p => new ParcelReportingSnapshot(p.Id,
+            new DateTimeOffset(DateTime.SpecifyKind(p.CreatedAtUtc, DateTimeKind.Utc)),
+            new DateTimeOffset(DateTime.SpecifyKind(p.UpdatedAtUtc, DateTimeKind.Utc)), p.CurrentStatus))
+            .ToArray();
+    }
 
     public async Task<IReadOnlyList<Parcel>> GetForCourierAsync(Guid courierId, DateTime closedSinceUtc, CancellationToken ct) =>
         await db.Parcels

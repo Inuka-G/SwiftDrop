@@ -24,6 +24,9 @@ public static class IdentityBusinessExtensions
         services.AddSingleton<IGoogleLoginCodeStore, GoogleLoginCodeStore>();
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddScoped<IIdentityEventPublisher, UnconfiguredIdentityEventPublisher>();
+        services.AddScoped<IUserEmailDirectory, UserEmailDirectory>();
+        services.AddScoped<IIdentityUserDirectory, IdentityUserDirectory>();
+        services.AddScoped<ICourierAccountProvisioner, CourierAccountProvisioner>();
         return services;
     }
 

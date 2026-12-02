@@ -3,10 +3,12 @@ using FluentAssertions;
 using Moq;
 using SwiftDrop.Parcels.Business.Services;
 using SwiftDrop.Parcels.Contracts.Dtos;
+using SwiftDrop.Parcels.Contracts.Events;
 using SwiftDrop.Parcels.Data.Entities;
 using SwiftDrop.Parcels.Data.Repositories;
 using SwiftDrop.Pricing.Contracts;
 using SwiftDrop.SharedKernel.Exceptions;
+using SwiftDrop.SharedKernel.Messaging;
 using Xunit;
 
 namespace SwiftDrop.Parcels.UnitTests;
@@ -15,9 +17,10 @@ public sealed class ParcelServiceTests
 {
     private readonly Mock<IParcelRepository> _repository = new();
     private readonly Mock<IPricingService> _pricingService = new();
+    private readonly Mock<IEventPublisher> _eventPublisher = new();
 
     private ParcelService CreateService() =>
-        new(_repository.Object, _pricingService.Object);
+        new(_repository.Object, _pricingService.Object, _eventPublisher.Object);
 
     private static CreateParcelRequest CreateSampleRequest(Guid zoneId) => new(
         ZoneId: zoneId,
@@ -39,6 +42,7 @@ public sealed class ParcelServiceTests
         var customerId = Guid.NewGuid();
         var zoneId = Guid.NewGuid();
         var request = CreateSampleRequest(zoneId);
+        request.ServiceType.Should().Be(ServiceType.Standard);
 
         _pricingService
         .Setup(p => p.EstimateAsync(
@@ -91,6 +95,47 @@ public sealed class ParcelServiceTests
         _repository.Verify(
             r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Once);
+
+        _eventPublisher.Verify(
+            p => p.PublishAsync(
+                It.IsAny<ParcelStatusChanged>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateParcelAsync_ShouldUseExpressPricing_WhenExpressIsRequested()
+    {
+        var customerId = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var request = CreateSampleRequest(zoneId) with { ServiceType = ServiceType.Express };
+        _pricingService
+            .Setup(p => p.EstimateAsync(zoneId, request.WeightKg, ServiceType.Express, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FeeEstimateDto(zoneId, "Colombo", 500m, 200m, 700m));
+
+        var service = CreateService();
+        var result = await service.CreateParcelAsync(customerId, request, CancellationToken.None);
+
+        result.EstimatedFee.Should().Be(700m);
+        _pricingService.Verify(p => p.EstimateAsync(
+            zoneId, request.WeightKg, ServiceType.Express, It.IsAny<CancellationToken>()), Times.Once);
+        _pricingService.Verify(p => p.EstimateAsync(
+            It.IsAny<Guid>(), It.IsAny<decimal>(), ServiceType.Standard, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateParcelAsync_ShouldRejectUnsupportedServiceType()
+    {
+        var request = CreateSampleRequest(Guid.NewGuid()) with { ServiceType = (ServiceType)99 };
+        var service = CreateService();
+
+        var act = () => service.CreateParcelAsync(Guid.NewGuid(), request, CancellationToken.None);
+
+        await act.Should().ThrowAsync<BadRequestException>()
+            .WithMessage("*Service type must be Standard (1) or Express (2)*");
+        _pricingService.Verify(p => p.EstimateAsync(
+            It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<ServiceType>(), It.IsAny<CancellationToken>()), Times.Never);
+        _repository.Verify(r => r.AddAsync(It.IsAny<Parcel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -129,6 +174,12 @@ public sealed class ParcelServiceTests
 
         _repository.Verify(
             r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _eventPublisher.Verify(
+            p => p.PublishAsync(
+                It.IsAny<ParcelStatusChanged>(),
+                It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -327,5 +378,67 @@ public async Task GetReceiptDetailsAsync_ShouldReturnNull_WhenParcelDoesNotExist
         CancellationToken.None);
 
     result.Should().BeNull();
+}
+
+[Fact]
+public async Task UpdateStatusAsync_ShouldUpdateStatus_AndPublishEvent_WhenParcelExists()
+{
+    var customerId = Guid.NewGuid();
+    var parcel = new Parcel(
+        customerId,
+        "SD-261109-A1B2C3",
+        Guid.NewGuid(),
+        "123 Galle Road, Colombo",
+        "Kasun",
+        "+94771234567",
+        "456 Main Street, Kandy",
+        "Nimal",
+        "+94719876543",
+        3m,
+        "Medium",
+        500m,
+        "COD"
+    );
+
+    _repository
+        .Setup(r => r.GetByIdAsync(parcel.Id, It.IsAny<CancellationToken>()))
+        .ReturnsAsync(parcel);
+
+    var service = CreateService();
+
+    var result = await service.UpdateStatusAsync(parcel.Id, "InTransit", "Picked up by courier", null, CancellationToken.None);
+
+    result.Should().BeTrue();
+    parcel.CurrentStatus.Should().Be("InTransit");
+
+    _repository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    _eventPublisher.Verify(
+        p => p.PublishAsync(
+            It.Is<ParcelStatusChanged>(e =>
+                e.ParcelId == parcel.Id &&
+                e.OldStatus == "Created" &&
+                e.NewStatus == "InTransit" &&
+                e.Note == "Picked up by courier"),
+            It.IsAny<CancellationToken>()),
+        Times.Once);
+}
+
+[Fact]
+public async Task UpdateStatusAsync_ShouldReturnFalse_WhenParcelDoesNotExist()
+{
+    var parcelId = Guid.NewGuid();
+    _repository
+        .Setup(r => r.GetByIdAsync(parcelId, It.IsAny<CancellationToken>()))
+        .ReturnsAsync((Parcel?)null);
+
+    var service = CreateService();
+
+    var result = await service.UpdateStatusAsync(parcelId, "InTransit", null, null, CancellationToken.None);
+
+    result.Should().BeFalse();
+    _repository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    _eventPublisher.Verify(
+        p => p.PublishAsync(It.IsAny<ParcelStatusChanged>(), It.IsAny<CancellationToken>()),
+        Times.Never);
 }
 }
