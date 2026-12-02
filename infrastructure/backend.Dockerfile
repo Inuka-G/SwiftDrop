@@ -21,8 +21,8 @@ RUN apt-get update \
 
 COPY --from=build /app/publish .
 
-# Folder for uploaded delivery-proof images (mounted as a volume)
-RUN mkdir -p /app/uploads && chown -R app:app /app/uploads
+# Folders for uploaded delivery-proof images and SQLite databases (mounted as volumes)
+RUN mkdir -p /app/uploads /app/data && chown -R app:app /app/uploads /app/data
 
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080

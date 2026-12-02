@@ -56,8 +56,9 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      # Overrides appsettings.Development.json (which says Sqlite)
+      # SQLite databases are stored in /app/data (persisted in the sqlitedata volume)
       Database__Provider: Sqlite
+      Database__SqliteDirectory: /app/data
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-swiftdrop};Username=${POSTGRES_USER:-swiftdrop};Password=${POSTGRES_PASSWORD:-change_me_postgres}"
       # RabbitMQ - the Messaging owner must read these names (or tell us theirs)
       RabbitMQ__Host: rabbitmq
@@ -74,6 +75,7 @@ services:
       Notifications__Email__TrackingBaseUrl: ${NOTIFICATION_TRACKING_BASE_URL:-http://localhost:5173}
     volumes:
       - uploads:/app/uploads
+      - sqlitedata:/app/data
     ports:
       - "${BACKEND_PORT:-5017}:8080"
 
@@ -92,9 +94,10 @@ services:
     depends_on:
       - backend
     ports:
-      - "${FRONTEND_PORT:-80}:80"
+      - "${FRONTEND_PORT:-5173}:80"
 
 volumes:
   pgdata:
   rabbitmqdata:
   uploads:
+  sqlitedata:
