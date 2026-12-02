@@ -63,8 +63,8 @@ services:
       # RabbitMQ - the Messaging owner must read these names (or tell us theirs)
       RabbitMQ__Host: rabbitmq
       RabbitMQ__Port: "5672"
-      RabbitMQ__Username: ${RABBITMQ_USER:-swiftdrop}
-      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-change_me_rabbit}
+      RabbitMQ__Username: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-guest}
       Notifications__Email__Enabled: "${NOTIFICATION_EMAIL_ENABLED:-false}"
       Notifications__Email__Host: ${NOTIFICATION_SMTP_HOST:-mailpit}
       Notifications__Email__Port: "${NOTIFICATION_SMTP_PORT:-1025}"
