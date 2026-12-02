@@ -22,6 +22,7 @@ public sealed class SwiftDropApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ConnectionStrings__Reporting", $"Data Source={Path.Combine(folder, "reporting.db")}");
         Environment.SetEnvironmentVariable("ConnectionStrings__Merchants", $"Data Source={Path.Combine(folder, "merchants.db")}");
         Environment.SetEnvironmentVariable("ConnectionStrings__Parcels", $"Data Source={Path.Combine(folder, "parcels.db")}");
+        Environment.SetEnvironmentVariable("ConnectionStrings__Webhooks", $"Data Source={Path.Combine(folder, "webhooks.db")}");
         Environment.SetEnvironmentVariable("Parcels__ProofStoragePath", Path.Combine(folder, "proofs"));
         Environment.SetEnvironmentVariable("Parcels__Outbox__PollingIntervalMs", "100");
 

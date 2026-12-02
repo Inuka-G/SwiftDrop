@@ -22,7 +22,9 @@ public sealed record MerchantWebhookTarget(
 public interface IMerchantAccess
 {
     Task<MerchantAccessResult?> ValidateApiKeyAsync(string rawApiKey, CancellationToken ct = default);
+    Task<MerchantAccessResult?> GetApprovedMerchantByUserIdAsync(Guid userId, CancellationToken ct = default);
     Task<MerchantWebhookTarget?> GetWebhookTargetAsync(Guid merchantId, CancellationToken ct = default);
+    Task UpdateWebhookAsync(Guid merchantId, string? webhookUrl, string? webhookSecret, CancellationToken ct = default);
 }
 
 /// <summary>

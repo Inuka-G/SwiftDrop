@@ -73,10 +73,10 @@ public class Merchant : BaseEntity
         UpdatedAtUtc = DateTime.UtcNow;
     }
 
-    public void UpdateWebhook(string webhookUrl, string? secret)
+    public void UpdateWebhook(string? webhookUrl, string? secret)
     {
-        WebhookUrl = webhookUrl;
-        WebhookSecret = secret;
+        WebhookUrl = string.IsNullOrWhiteSpace(webhookUrl) ? null : webhookUrl.Trim();
+        WebhookSecret = string.IsNullOrWhiteSpace(secret) ? null : secret.Trim();
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

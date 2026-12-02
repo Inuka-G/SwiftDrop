@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using RabbitMQ.Client.Exceptions;
 
 namespace SwiftDrop.SharedKernel.Messaging;
 
@@ -64,20 +65,16 @@ internal sealed class EventConsumerService<TEvent>(
 
         await connection.DeclareExchangesAsync(channel, ct);
 
-        // dead letter queue: messages that keep failing end up here instead of being lost
-        // Keep the original DLX argument so RabbitMQ accepts existing durable queues.
-        var deadLetterRoutingKey = previousRoutingKey ?? routingKey;
+        // dead letter queue: route by queueName so each module's DLQ only receives its own failed messages.
         var dlq = $"{queueName}.dlq";
         await channel.QueueDeclareAsync(dlq, durable: true, exclusive: false, autoDelete: false, cancellationToken: ct);
-        await channel.QueueBindAsync(dlq, opts.DeadLetterExchange, deadLetterRoutingKey, cancellationToken: ct);
+        await channel.QueueBindAsync(dlq, opts.DeadLetterExchange, queueName, cancellationToken: ct);
+        await channel.QueueUnbindAsync(dlq, opts.DeadLetterExchange, routingKey, cancellationToken: ct);
+        if (previousRoutingKey is not null)
+            await channel.QueueUnbindAsync(dlq, opts.DeadLetterExchange, previousRoutingKey, cancellationToken: ct);
 
         // main queue: one durable queue per consuming module
-        await channel.QueueDeclareAsync(queueName, durable: true, exclusive: false, autoDelete: false,
-            arguments: new Dictionary<string, object?>
-            {
-                ["x-dead-letter-exchange"] = opts.DeadLetterExchange,
-                ["x-dead-letter-routing-key"] = deadLetterRoutingKey
-            }, cancellationToken: ct);
+        channel = await DeclareMainQueueAsync(conn, channel, dlq, opts, ct);
         await channel.QueueBindAsync(queueName, opts.Exchange, routingKey, cancellationToken: ct);
 
         if (previousRoutingKey is not null)
@@ -91,6 +88,69 @@ internal sealed class EventConsumerService<TEvent>(
 
         logger.LogInformation("Consuming {Event} on queue {Queue}", typeof(TEvent).Name, queueName);
         return channel;
+    }
+
+    private async Task<IChannel> DeclareMainQueueAsync(
+        IConnection conn,
+        IChannel channel,
+        string dlq,
+        RabbitMqOptions opts,
+        CancellationToken ct)
+    {
+        try
+        {
+            await channel.QueueDeclareAsync(queueName, durable: true, exclusive: false, autoDelete: false,
+                arguments: new Dictionary<string, object?>
+                {
+                    ["x-dead-letter-exchange"] = opts.DeadLetterExchange,
+                    ["x-dead-letter-routing-key"] = queueName
+                }, cancellationToken: ct);
+            return channel;
+        }
+        catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == 406)
+        {
+            // Existing broker queue has a legacy x-dead-letter-routing-key; recreate only if empty.
+            try { await channel.DisposeAsync(); } catch { }
+            var recoveryChannel = await conn.CreateChannelAsync(cancellationToken: ct);
+            try
+            {
+                await recoveryChannel.QueueDeleteAsync(queueName, ifUnused: false, ifEmpty: true, noWait: false, cancellationToken: ct);
+                await recoveryChannel.QueueDeclareAsync(queueName, durable: true, exclusive: false, autoDelete: false,
+                    arguments: new Dictionary<string, object?>
+                    {
+                        ["x-dead-letter-exchange"] = opts.DeadLetterExchange,
+                        ["x-dead-letter-routing-key"] = queueName
+                    }, cancellationToken: ct);
+                return recoveryChannel;
+            }
+            catch (OperationInterruptedException)
+            {
+                try { await recoveryChannel.DisposeAsync(); } catch { }
+                var legacyChannel = await conn.CreateChannelAsync(cancellationToken: ct);
+                try
+                {
+                    var legacyDeadLetterKey = previousRoutingKey ?? routingKey;
+                    await legacyChannel.QueueBindAsync(dlq, opts.DeadLetterExchange, legacyDeadLetterKey, cancellationToken: ct);
+                    await legacyChannel.QueueDeclareAsync(queueName, durable: true, exclusive: false, autoDelete: false,
+                        arguments: new Dictionary<string, object?>
+                        {
+                            ["x-dead-letter-exchange"] = opts.DeadLetterExchange,
+                            ["x-dead-letter-routing-key"] = legacyDeadLetterKey
+                        }, cancellationToken: ct);
+                    return legacyChannel;
+                }
+                catch
+                {
+                    try { await legacyChannel.DisposeAsync(); } catch { }
+                    throw;
+                }
+            }
+            catch
+            {
+                try { await recoveryChannel.DisposeAsync(); } catch { }
+                throw;
+            }
+        }
     }
 
     private async Task OnReceivedAsync(IChannel channel, BasicDeliverEventArgs ea, CancellationToken ct)

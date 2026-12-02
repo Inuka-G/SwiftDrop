@@ -1,6 +1,5 @@
 using FluentAssertions;
-using Microsoft.Extensions.Logging;
-using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
 using SwiftDrop.Parcels.Contracts.Events;
 using SwiftDrop.Webhooks.Business.Handlers;
 using Xunit;
@@ -13,8 +12,7 @@ public sealed class ParcelStatusWebhookHandlerTests
     public async Task HandleAsync_ShouldCompleteSuccessfully_WhenEventReceived()
     {
         // Arrange
-        var logger = new Mock<ILogger<ParcelStatusWebhookHandler>>();
-        var handler = new ParcelStatusWebhookHandler(logger.Object);
+        var handler = new ParcelStatusWebhookHandler(NullLogger<ParcelStatusWebhookHandler>.Instance);
         var @event = new ParcelStatusChanged(
             ParcelId: Guid.NewGuid(),
             TrackingNumber: "SD-261122-A1B2C3",

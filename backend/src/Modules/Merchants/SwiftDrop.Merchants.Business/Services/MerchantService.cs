@@ -267,6 +267,15 @@ internal sealed class MerchantService(
         return Convert.ToHexString(hashBytes).ToLowerInvariant();
     }
 
+    public async Task<MerchantAccessResult?> GetApprovedMerchantByUserIdAsync(Guid userId, CancellationToken ct = default)
+    {
+        var merchant = await repository.GetByUserIdAsync(userId, ct);
+        if (merchant is null || merchant.Status != MerchantStatus.Approved)
+            return null;
+
+        return new MerchantAccessResult(merchant.Id, merchant.BusinessName, IsActive: true);
+    }
+
     public async Task<MerchantWebhookTarget?> GetWebhookTargetAsync(Guid merchantId, CancellationToken ct = default)
     {
         var merchant = await repository.GetByIdAsync(merchantId, ct);
@@ -274,6 +283,16 @@ internal sealed class MerchantService(
             return null;
 
         return new MerchantWebhookTarget(merchant.Id, merchant.WebhookUrl, merchant.WebhookSecret);
+    }
+
+    public async Task UpdateWebhookAsync(Guid merchantId, string? webhookUrl, string? webhookSecret, CancellationToken ct = default)
+    {
+        var merchant = await repository.GetByIdAsync(merchantId, ct);
+        if (merchant is null)
+            return;
+
+        merchant.UpdateWebhook(webhookUrl, webhookSecret);
+        await repository.SaveChangesAsync(ct);
     }
 
     private static MerchantDto ToDto(Merchant m) =>

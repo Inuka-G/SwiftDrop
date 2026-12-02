@@ -20,6 +20,7 @@ import {
   MerchantRegistrationPage,
   MerchantStatusPage,
 } from '../features/merchants'
+import { MerchantOrderDeliveryLogPage } from '../features/webhooks'
 import {
   CreateBookingPage,
   CustomerDashboardPage,
@@ -48,6 +49,8 @@ export const router = createBrowserRouter([
   { path: 'merchant/register', element: <MerchantRegistrationPage /> },
   { path: 'merchant/status', element: <MerchantStatusPage /> },
   { path: 'merchant/portal', element: <MerchantPortalPage /> },
+  { path: 'merchant/orders/:orderId', element: <MerchantOrderDeliveryLogPage /> },
+  { path: 'merchant/webhooks', element: <MerchantOrderDeliveryLogPage /> },
   { path: 'auth/google/callback', element: <GoogleCallbackPage /> },
 
   // Signed-in workspaces

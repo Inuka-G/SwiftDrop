@@ -107,6 +107,7 @@ await app.InitializeDispatchModuleAsync();
 await app.InitializeReportingModuleAsync();
 await app.InitializeMerchantsModuleAsync();
 await app.InitializeNotificationsModuleAsync();
+await app.InitializeWebhooksModuleAsync();
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();   // first, so it catches errors from everything after it
 app.UseStatusCodePages();                           // gives empty 401/403/404 responses the same JSON error format

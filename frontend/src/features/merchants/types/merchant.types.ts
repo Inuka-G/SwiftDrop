@@ -82,3 +82,30 @@ export interface CreateClientCredentialCommand {
   name: string
 }
 
+export interface MerchantOrderDto {
+  parcelId: string
+  trackingNumber: string
+  recipientName: string
+  recipientPhone: string
+  dropoffAddress: string
+  status: string
+  estimatedFee: number
+  createdAtUtc: string
+}
+
+export interface MerchantOrdersPage {
+  items: MerchantOrderDto[]
+  page: number
+  pageSize: number
+  totalCount: number
+}
+
+export interface MerchantOrderStatusHistoryEntryDto {
+  fromStatus: string | null
+  toStatus: string
+  note: string | null
+  changedByRole: string
+  occurredAtUtc: string
+}
+
+

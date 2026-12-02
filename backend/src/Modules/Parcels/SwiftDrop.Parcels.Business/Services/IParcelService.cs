@@ -10,6 +10,7 @@ public interface IParcelService : IMerchantOrderQueries
     Task<IReadOnlyList<ParcelSummaryDto>> GetCustomerHistoryAsync(Guid customerId, CancellationToken ct);
     Task<PublicTrackingDto?> GetPublicTrackingAsync(string trackingNumber, CancellationToken ct);
     Task<ParcelDetailsDto?> GetReceiptDetailsAsync(Guid parcelId, Guid customerId, CancellationToken ct);
+    Task<ParcelDetailsDto?> GetMerchantReceiptDetailsAsync(Guid parcelId, Guid merchantId, CancellationToken ct);
     Task<bool> UpdateStatusAsync(Guid parcelId, string newStatus, string? note = null, Guid? courierId = null, CancellationToken ct = default);
 }
 

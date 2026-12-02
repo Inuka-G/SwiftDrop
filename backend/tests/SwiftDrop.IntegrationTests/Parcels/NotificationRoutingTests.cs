@@ -40,7 +40,7 @@ public sealed class NotificationRoutingTests
         using var folder = new TemporaryDatabase();
         var evt = new ParcelStatusChangedIntegrationEvent(Guid.NewGuid(), Guid.NewGuid(),
             "SD-ROUTING-TEST", null, Guid.NewGuid(), "PickedUp", "InTransit", null, DateTime.UtcNow, Guid.NewGuid());
-        var received = Channel.CreateUnbounded<ParcelStatusChangedIntegrationEvent>();
+        var emailLookups = Channel.CreateUnbounded<Guid>();
 
         using (var outboxOnly = BuildHost(withNotifications: false))
         {
@@ -62,18 +62,32 @@ public sealed class NotificationRoutingTests
         using var withConsumer = BuildHost(withNotifications: true);
         await withConsumer.Services.InitializeNotificationsAsync(ct);
         await withConsumer.StartAsync(ct);
-        Assert.Equal(evt, await received.Reader.ReadAsync(ct));
+        Assert.Equal(evt.MerchantId!.Value, await emailLookups.Reader.ReadAsync(ct));
         var published = await WaitForOutboxAsync(withConsumer, m => m.ProcessedAtUtc.HasValue, ct);
         Assert.Null(published.LastError);
 
         await withConsumer.Services.GetRequiredService<IIntegrationEventPublisher>().PublishAsync(
             evt.EventId, ParcelEventRoutingKeys.StatusChanged, published.Payload, ct);
-        Assert.Equal(evt, await received.Reader.ReadAsync(ct));
-        using var messages = JsonDocument.Parse(await mailbox.GetStringAsync("/api/v1/messages", ct));
-        var message = Assert.Single(messages.RootElement.GetProperty("messages").EnumerateArray());
-        Assert.Equal("SwiftDrop parcel status update", message.GetProperty("Subject").GetString());
-        Assert.Equal("merchant@example.test",
-            Assert.Single(message.GetProperty("To").EnumerateArray()).GetProperty("Address").GetString());
+        Assert.Equal(evt.MerchantId!.Value, await emailLookups.Reader.ReadAsync(ct));
+        JsonDocument? messages = null;
+        while (true)
+        {
+            var doc = JsonDocument.Parse(await mailbox.GetStringAsync("/api/v1/messages", ct));
+            if (doc.RootElement.GetProperty("messages").GetArrayLength() > 0)
+            {
+                messages = doc;
+                break;
+            }
+            doc.Dispose();
+            await Task.Delay(100, ct);
+        }
+        using (messages)
+        {
+            var message = Assert.Single(messages.RootElement.GetProperty("messages").EnumerateArray());
+            Assert.Equal("SwiftDrop parcel status update", message.GetProperty("Subject").GetString());
+            Assert.Equal("merchant@example.test",
+                Assert.Single(message.GetProperty("To").EnumerateArray()).GetProperty("Address").GetString());
+        }
 
         await mailpit.StopAsync(ct);
         var undeliverable = evt with { EventId = Guid.NewGuid() };
@@ -125,11 +139,9 @@ public sealed class NotificationRoutingTests
                 builder.Configuration["Notifications:Email:EnableSsl"] = "false";
                 builder.Configuration["Notifications:Email:FromAddress"] = "notifications@example.test";
                 builder.Configuration["Notifications:Email:TrackingBaseUrl"] = "https://example.test";
-                builder.Services.AddSingleton<IUserEmailDirectory, TestUserEmailDirectory>();
+                builder.Services.AddSingleton<IUserEmailDirectory>(new TestUserEmailDirectory(emailLookups.Writer));
                 builder.Services.AddSingleton<IMerchantContactDirectory, TestMerchantContactDirectory>();
                 builder.Services.AddNotificationsBusiness(builder.Configuration);
-                builder.Services.AddSingleton<IIntegrationEventHandler<ParcelStatusChangedIntegrationEvent>>(
-                    new RecordingHandler(received.Writer));
             }
             return builder.Build();
         }
@@ -149,20 +161,13 @@ public sealed class NotificationRoutingTests
         }
     }
 
-    private sealed class RecordingHandler(ChannelWriter<ParcelStatusChangedIntegrationEvent> received)
-        : IIntegrationEventHandler<ParcelStatusChangedIntegrationEvent>
+    private sealed class TestUserEmailDirectory(ChannelWriter<Guid> lookups) : IUserEmailDirectory
     {
-        public Task HandleAsync(ParcelStatusChangedIntegrationEvent evt, CancellationToken ct)
+        public Task<string?> GetActiveEmailAsync(Guid id, CancellationToken ct)
         {
-            received.TryWrite(evt);
-            return Task.CompletedTask;
+            lookups.TryWrite(id);
+            return Task.FromResult<string?>("merchant@example.test");
         }
-    }
-
-    private sealed class TestUserEmailDirectory : IUserEmailDirectory
-    {
-        public Task<string?> GetActiveEmailAsync(Guid id, CancellationToken ct) =>
-            Task.FromResult<string?>("merchant@example.test");
     }
 
     private sealed class TestMerchantContactDirectory : IMerchantContactDirectory

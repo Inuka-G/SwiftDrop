@@ -21,10 +21,10 @@ public static class ReportingBusinessExtensions
         services.AddScoped<ParcelStatusChangedConsumer>();
         services.AddScoped<IIntegrationEventHandler<ParcelCreatedIntegrationEvent>, ParcelCreatedReportHandler>();
         services.AddScoped<IIntegrationEventHandler<ParcelStatusChangedIntegrationEvent>, ParcelStatusChangedReportHandler>();
-        services.AddEventConsumer<ParcelCreatedIntegrationEvent>("q.reporting.parcels-created",
-            ParcelEventRoutingKeys.Created);
-        services.AddEventConsumer<ParcelStatusChangedIntegrationEvent>("q.reporting.parcels-status",
-            ParcelEventRoutingKeys.StatusChanged);
+        services.AddEventConsumer<ParcelCreatedIntegrationEvent, ParcelCreatedReportHandler>(
+            "q.reporting.parcels-created", ParcelEventRoutingKeys.Created);
+        services.AddEventConsumer<ParcelStatusChangedIntegrationEvent, ParcelStatusChangedReportHandler>(
+            "q.reporting.parcels-status", ParcelEventRoutingKeys.StatusChanged);
         return services;
     }
 }

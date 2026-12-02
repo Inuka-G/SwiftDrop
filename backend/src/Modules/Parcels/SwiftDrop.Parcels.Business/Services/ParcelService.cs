@@ -48,6 +48,16 @@ internal sealed class ParcelService(
         return parcel is null ? null : ToMerchantOrder(parcel);
     }
 
+    public async Task<IReadOnlyList<StatusHistoryEntryDto>?> GetMerchantOrderHistoryAsync(Guid merchantId, Guid parcelId, CancellationToken ct)
+    {
+        var parcel = await repository.GetMerchantOrderAsync(merchantId, parcelId, ct);
+        if (parcel is null) return null;
+
+        var history = await repository.GetHistoryAsync(parcelId, ct);
+        return history.Select(h => new StatusHistoryEntryDto(
+            h.FromStatus, h.ToStatus, h.Note, h.ChangedByRole, h.CreatedAtUtc)).ToList();
+    }
+
     private static MerchantOrderDto ToMerchantOrder(Parcel parcel) =>
         new(parcel.Id, parcel.TrackingNumber, parcel.RecipientName, parcel.RecipientPhone,
             parcel.DropoffAddress, parcel.CurrentStatus, parcel.EstimatedFee, parcel.CreatedAtUtc);
@@ -157,18 +167,25 @@ internal sealed class ParcelService(
         var parcel = await repository.GetByIdAsync(parcelId, ct);
         if (parcel is null || parcel.CustomerId != customerId) return null;
 
-        return new ParcelDetailsDto(
-            parcel.Id,
-            parcel.TrackingNumber,
-            parcel.PickupAddress,
-            parcel.DropoffAddress,
-            parcel.RecipientName,
-            parcel.WeightKg,
-            parcel.EstimatedFee,
-            parcel.CurrentStatus,
-            parcel.CreatedAtUtc
-        );
+        return ToParcelDetails(parcel);
     }
+
+    public async Task<ParcelDetailsDto?> GetMerchantReceiptDetailsAsync(Guid parcelId, Guid merchantId, CancellationToken ct)
+    {
+        var parcel = await repository.GetMerchantOrderAsync(merchantId, parcelId, ct);
+        return parcel is null ? null : ToParcelDetails(parcel);
+    }
+
+    private static ParcelDetailsDto ToParcelDetails(Parcel parcel) => new(
+        parcel.Id,
+        parcel.TrackingNumber,
+        parcel.PickupAddress,
+        parcel.DropoffAddress,
+        parcel.RecipientName,
+        parcel.WeightKg,
+        parcel.EstimatedFee,
+        parcel.CurrentStatus,
+        parcel.CreatedAtUtc);
 
     public async Task<bool> UpdateStatusAsync(Guid parcelId, string newStatus, string? note = null, Guid? courierId = null, CancellationToken ct = default)
     {

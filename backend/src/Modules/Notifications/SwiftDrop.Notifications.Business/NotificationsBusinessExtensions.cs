@@ -20,7 +20,7 @@ public static class NotificationsBusinessExtensions
             .ValidateOnStart();
         services.AddScoped<INotificationEmailSender, SmtpNotificationEmailSender>();
         services.AddScoped<IIntegrationEventHandler<ParcelStatusChangedIntegrationEvent>, ParcelStatusNotificationHandler>();
-        services.AddEventConsumer<ParcelStatusChangedIntegrationEvent>("q.notifications",
+        services.AddEventConsumer<ParcelStatusChangedIntegrationEvent, ParcelStatusNotificationHandler>("q.notifications",
             ParcelEventRoutingKeys.StatusChanged, previousRoutingKey: "parcel.status.changed");
         return services;
     }

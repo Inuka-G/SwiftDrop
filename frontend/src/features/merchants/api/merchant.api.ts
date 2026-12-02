@@ -1,5 +1,9 @@
 import { apiClient } from '../../../lib/axios'
 import type {
+  CreateParcelRequest,
+  ParcelCreatedResponse,
+} from '../../parcels/types/parcel.types'
+import type {
   ApiKeySummaryDto,
   ClientCredentialSummaryDto,
   CreateApiKeyCommand,
@@ -8,6 +12,9 @@ import type {
   CreatedClientCredentialDto,
   MerchantApprovalQueueItemDto,
   MerchantDto,
+  MerchantOrderDto,
+  MerchantOrderStatusHistoryEntryDto,
+  MerchantOrdersPage,
   RegisterMerchantCommand,
   UpdateMerchantProfileCommand,
 } from '../types/merchant.types'
@@ -101,6 +108,46 @@ export const merchantApi = {
   /** Revoke an existing OAuth client credential */
   async revokeOAuthClient(clientId: string): Promise<void> {
     await apiClient.delete(`/merchants/oauth-clients/${clientId}`)
+  },
+
+  /** List orders belonging to the signed-in merchant */
+  async getMyOrders(params?: { status?: string; page?: number; pageSize?: number }): Promise<MerchantOrdersPage> {
+    const response = await apiClient.get<MerchantOrdersPage>('/merchant/orders', { params })
+    return response.data
+  },
+
+  /** Get a single order belonging to the signed-in merchant */
+  async getMyOrder(orderId: string): Promise<MerchantOrderDto> {
+    const response = await apiClient.get<MerchantOrderDto>(`/merchant/orders/${orderId}`)
+    return response.data
+  },
+
+  /** Get status transition history for a merchant order */
+  async getMyOrderHistory(orderId: string): Promise<MerchantOrderStatusHistoryEntryDto[]> {
+    const response = await apiClient.get<MerchantOrderStatusHistoryEntryDto[]>(`/merchant/orders/${orderId}/history`)
+    return response.data
+  },
+
+  /** Book a parcel directly from the Merchant Portal using browser auth */
+  async createPortalOrder(command: CreateParcelRequest): Promise<ParcelCreatedResponse> {
+    const response = await apiClient.post<ParcelCreatedResponse>('/merchant/orders/portal', command)
+    return response.data
+  },
+
+  /** Download a PDF receipt for a merchant order */
+  async downloadOrderReceipt(orderId: string): Promise<void> {
+    const response = await apiClient.get(`/merchant/orders/${orderId}/receipt`, {
+      responseType: 'blob',
+    })
+
+    const blobUrl = URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = blobUrl
+    link.download = `SwiftDrop-Receipt-${orderId}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
   },
 }
 

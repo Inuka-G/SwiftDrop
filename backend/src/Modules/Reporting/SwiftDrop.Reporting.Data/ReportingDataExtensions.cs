@@ -45,6 +45,24 @@ public static class ReportingDataExtensions
                     """ALTER TABLE "daily_statistics" ADD COLUMN "UpdatedAt" INTEGER NOT NULL DEFAULT 0 """,
                     ct);
             }
+
+            var processedColumns = await db.Database.SqlQuery<string>(
+                $"SELECT name AS \"Value\" FROM pragma_table_info('processed_events')")
+                .ToListAsync(ct);
+
+            if (processedColumns.Contains("ProcessedAtUtc", StringComparer.OrdinalIgnoreCase)
+                && !processedColumns.Contains("ProcessedAt", StringComparer.OrdinalIgnoreCase))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "processed_events" RENAME COLUMN "ProcessedAtUtc" TO "ProcessedAt" """,
+                    ct);
+            }
+            else if (!processedColumns.Contains("ProcessedAt", StringComparer.OrdinalIgnoreCase))
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "processed_events" ADD COLUMN "ProcessedAt" INTEGER NOT NULL DEFAULT 0 """,
+                    ct);
+            }
         }
 
         if (seedSampleData) await ReportingDbSeeder.SeedSampleDataAsync(db, ct);

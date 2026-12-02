@@ -45,6 +45,20 @@ public sealed class MerchantOrderQueriesController(
         return Ok(order);
     }
 
+    [HttpGet("{id:guid}/history")]
+    [ProducesResponseType<IReadOnlyList<StatusHistoryEntryDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<StatusHistoryEntryDto>>> GetHistory(Guid id,
+        [FromHeader(Name = "X-Api-Key")] string? apiKey, CancellationToken ct)
+    {
+        var merchantId = await RequireMerchantIdAsync(apiKey, ct);
+        var history = await orders.GetMerchantOrderHistoryAsync(merchantId, id, ct)
+            ?? throw new NotFoundException("Merchant order not found.");
+        return Ok(history);
+    }
+
     private async Task<Guid> RequireMerchantIdAsync(string? apiKey, CancellationToken ct)
     {
         if (Request.Headers.TryGetValue("X-Api-Key", out var values))

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { ROLES } from '../../../lib/constants'
 import { SiteHeader } from '../../home/components/SiteHeader'
 import { useAuth } from '../../identity/useAuth'
 import { parcelsApi } from '../../parcels/api/parcels.api'
@@ -10,6 +11,7 @@ import {
   type ParcelSummaryDto,
   type PublicTrackingDto,
 } from '../../parcels/types/parcel.types'
+import { webhooksApi } from '../../webhooks/api/webhooks.api'
 import { merchantApi } from '../api/merchant.api'
 import type {
   ApiKeySummaryDto,
@@ -30,6 +32,7 @@ export function MerchantPortalPage() {
 
   // Data States
   const [merchantProfile, setMerchantProfile] = useState<MerchantDto | null>(null)
+  const [profileLoaded, setProfileLoaded] = useState(false)
   const [apiKeys, setApiKeys] = useState<ApiKeySummaryDto[]>([])
   const [oauthClients, setOauthClients] = useState<ClientCredentialSummaryDto[]>([])
 
@@ -88,13 +91,85 @@ export function MerchantPortalPage() {
   const [processing, setProcessing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  // Load initial data
+  const loadZonesAndDeliveries = useCallback(
+    async (activeProfile: MerchantDto | null) => {
+      try {
+        const loadedZones = await parcelsApi.getZones()
+        if (loadedZones.length > 0) {
+          const preferred =
+            loadedZones.find((z) => z.zoneName.toLowerCase().includes('colombo')) ??
+            loadedZones.find((z) => !z.zoneName.toLowerCase().includes('test')) ??
+            loadedZones[0]
+          setBookingZoneId((prev) => prev || preferred.id)
+        }
+      } catch {
+        // Handled gracefully
+      }
+
+      if (activeProfile?.status.toLowerCase() === 'approved') {
+        try {
+          const ordersPage = await merchantApi.getMyOrders({ page: 1, pageSize: 50 })
+          setMerchantDeliveries(
+            ordersPage.items.map((o) => ({
+              id: o.parcelId,
+              trackingNumber: o.trackingNumber,
+              recipientName: o.recipientName,
+              dropoffAddress: o.dropoffAddress,
+              weightKg: 0,
+              estimatedFee: o.estimatedFee,
+              currentStatus: o.status,
+              createdAtUtc: o.createdAtUtc,
+            })),
+          )
+          return
+        } catch {
+          setMerchantDeliveries([])
+          return
+        }
+      }
+
+      if (!activeProfile && user?.role === ROLES.customer) {
+        try {
+          const history = await parcelsApi.getMyHistory()
+          setMerchantDeliveries(history)
+        } catch {
+          setMerchantDeliveries([])
+        }
+        return
+      }
+
+      setMerchantDeliveries([])
+    },
+    [user?.role],
+  )
+
+  // Load initial data after confirming user auth and merchant profile state
   useEffect(() => {
-    loadProfile()
-    loadKeys()
-    loadClients()
-    loadZonesAndDeliveries()
-  }, [])
+    if (isLoading || !user) return
+    let cancelled = false
+
+    void (async () => {
+      const profile = await loadProfile()
+      if (cancelled) return
+      setProfileLoaded(true)
+
+      if (profile) {
+        await Promise.all([
+          loadKeys(),
+          loadClients(),
+          loadZonesAndDeliveries(profile),
+        ])
+      } else {
+        setApiKeys([])
+        setOauthClients([])
+        await loadZonesAndDeliveries(null)
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [isLoading, user, loadZonesAndDeliveries])
 
   // Sync top header navigation query param (?tab=bookings | api-keys | oauth | docs | settings)
   useEffect(() => {
@@ -150,32 +225,21 @@ export function MerchantPortalPage() {
     }
   }, [bookingZoneId, weightKg, bookingServiceType])
 
-  async function loadZonesAndDeliveries() {
-    try {
-      const loadedZones = await parcelsApi.getZones()
-      if (loadedZones.length > 0) {
-        const preferred =
-          loadedZones.find((z) => z.zoneName.toLowerCase().includes('colombo')) ??
-          loadedZones.find((z) => !z.zoneName.toLowerCase().includes('test')) ??
-          loadedZones[0]
-        setBookingZoneId((prev) => prev || preferred.id)
-      }
-    } catch {
-      // Handled gracefully
-    }
-
-    try {
-      const history = await parcelsApi.getMyHistory()
-      setMerchantDeliveries(history)
-    } catch {
-      setMerchantDeliveries([])
-    }
-  }
-
   async function handleCreateMerchantDelivery(e: React.FormEvent) {
     e.preventDefault()
     setBookingError(null)
     setBookingResult(null)
+
+    const isApprovedMerchant = merchantProfile?.status.toLowerCase() === 'approved'
+    const isCustomerFallback = !merchantProfile && user?.role === ROLES.customer
+    if (!isApprovedMerchant && !isCustomerFallback) {
+      setBookingError(
+        !merchantProfile
+          ? 'No merchant business profile is linked to this account yet. Register your merchant profile first to dispatch merchant parcels.'
+          : `Your merchant account status is "${merchantProfile.status}". Merchant parcel dispatch is enabled once an admin approves your account.`,
+      )
+      return
+    }
 
     if (!bookingZoneId) {
       setBookingError('Please select a delivery zone.')
@@ -205,7 +269,7 @@ export function MerchantPortalPage() {
 
     setBookingSubmitting(true)
     try {
-      const created = await parcelsApi.createParcel({
+      const payload = {
         zoneId: bookingZoneId,
         serviceType: bookingServiceType,
         pickupContactName: pickupContactName.trim(),
@@ -217,12 +281,15 @@ export function MerchantPortalPage() {
         weightKg,
         sizeCategory,
         paymentMethod,
-      })
+      }
+      const created = isApprovedMerchant
+        ? await merchantApi.createPortalOrder(payload)
+        : await parcelsApi.createParcel(payload)
       setBookingResult(created)
       setRecipientName('')
       setRecipientPhone('')
       setDropoffAddress('')
-      await loadZonesAndDeliveries()
+      await loadZonesAndDeliveries(merchantProfile)
     } catch (err: any) {
       setBookingError(
         err?.response?.data?.detail ||
@@ -234,7 +301,7 @@ export function MerchantPortalPage() {
     }
   }
 
-  async function loadProfile() {
+  async function loadProfile(): Promise<MerchantDto | null> {
     try {
       const profile = await merchantApi.getMyMerchantProfile()
       setMerchantProfile(profile)
@@ -245,8 +312,10 @@ export function MerchantPortalPage() {
         setEditWebhookUrl(profile.webhookUrl || '')
         setPickupContactName((prev) => prev || profile.businessName)
       }
+      return profile
     } catch {
-      // Fallback handled cleanly
+      setMerchantProfile(null)
+      return null
     }
   }
 
@@ -287,6 +356,14 @@ export function MerchantPortalPage() {
         businessRegNumber: trimmedReg,
         webhookUrl: trimmedWebhook || null,
       })
+      try {
+        await webhooksApi.upsertEndpoint({
+          url: trimmedWebhook || null,
+          isActive: Boolean(trimmedWebhook),
+        })
+      } catch {
+        // Best-effort sync if merchant is pending approval
+      }
       setMerchantProfile(updated)
       setProfileMsg({ type: 'success', text: '✓ Business profile and webhook settings saved successfully!' })
     } catch {
@@ -541,6 +618,70 @@ export function MerchantPortalPage() {
           </div>
         </section>
 
+        {profileLoaded && !merchantProfile && (
+          <section
+            className="sd-portal-card"
+            style={{
+              padding: '1.35rem 1.75rem',
+              border: '1.5px solid #93c5fd',
+              background: '#eff6ff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '1rem',
+            }}
+          >
+            <div>
+              <h2 style={{ margin: '0 0 0.25rem', fontSize: '1.05rem', color: '#1e3a8a' }}>
+                Complete Your Merchant Business Registration
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: '#1e40af' }}>
+                No merchant business profile is linked to <strong>{user?.email}</strong> yet. Register your business profile to unlock bookings, API keys, OAuth clients, and webhook delivery logs.
+              </p>
+            </div>
+            <Link
+              to="/merchant/register"
+              className="sd-portal-btn sd-portal-btn--primary"
+              style={{ textDecoration: 'none' }}
+            >
+              Register Merchant Business →
+            </Link>
+          </section>
+        )}
+
+        {profileLoaded && merchantProfile && merchantProfile.status.toLowerCase() !== 'approved' && (
+          <section
+            className="sd-portal-card"
+            style={{
+              padding: '1.35rem 1.75rem',
+              border: '1.5px solid #fcd34d',
+              background: '#fffbeb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '1rem',
+            }}
+          >
+            <div>
+              <h2 style={{ margin: '0 0 0.25rem', fontSize: '1.05rem', color: '#92400e' }}>
+                Merchant Account Status: {merchantProfile.status}
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: '#78350f' }}>
+                Orders, API keys, and webhook deliveries are enabled once an admin approves your merchant application.
+              </p>
+            </div>
+            <Link
+              to="/merchant/status"
+              className="sd-portal-btn sd-portal-btn--secondary"
+              style={{ textDecoration: 'none' }}
+            >
+              View Application Status →
+            </Link>
+          </section>
+        )}
+
         {/* Friendly 2-Option Guide: Manual Booking vs Website API Integration */}
         <section className="sd-portal-guide-grid" aria-label="How to send deliveries">
           <div className="sd-portal-guide-card sd-portal-guide-card--highlight">
@@ -595,6 +736,13 @@ export function MerchantPortalPage() {
               >
                 <span>View Setup &amp; cURL Guide</span>
               </button>
+              <Link
+                to="/merchant/webhooks"
+                className="sd-portal-btn sd-portal-btn--primary"
+                style={{ textDecoration: 'none' }}
+              >
+                <span>Webhook Delivery Logs →</span>
+              </Link>
             </div>
           </div>
         </section>
@@ -743,9 +891,16 @@ export function MerchantPortalPage() {
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <Link
+                      to={`/merchant/orders/${bookingResult.parcelId}`}
+                      className="sd-portal-btn sd-portal-btn--primary"
+                      style={{ height: '36px', fontSize: '0.82rem', textDecoration: 'none' }}
+                    >
+                      Order &amp; Webhook Log →
+                    </Link>
                     <button
                       type="button"
-                      className="sd-portal-btn sd-portal-btn--primary"
+                      className="sd-portal-btn sd-portal-btn--secondary"
                       style={{ height: '36px', fontSize: '0.82rem' }}
                       onClick={() => openInlineTracker(bookingResult.trackingNumber)}
                     >
@@ -755,7 +910,11 @@ export function MerchantPortalPage() {
                       type="button"
                       className="sd-portal-btn sd-portal-btn--secondary"
                       style={{ height: '36px', fontSize: '0.82rem' }}
-                      onClick={() => parcelsApi.downloadReceipt(bookingResult.parcelId)}
+                      onClick={() =>
+                        merchantProfile?.status.toLowerCase() === 'approved'
+                          ? merchantApi.downloadOrderReceipt(bookingResult.parcelId)
+                          : parcelsApi.downloadReceipt(bookingResult.parcelId)
+                      }
                     >
                       Download PDF Receipt
                     </button>
@@ -977,11 +1136,23 @@ export function MerchantPortalPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                  {profileLoaded && merchantProfile?.status.toLowerCase() !== 'approved' && user?.role !== ROLES.customer && (
+                    <span style={{ fontSize: '0.84rem', color: '#92400e', fontWeight: 600 }}>
+                      {!merchantProfile
+                        ? 'Register and approve a merchant profile before dispatching orders.'
+                        : `Booking locked while merchant status is ${merchantProfile.status}.`}
+                    </span>
+                  )}
                   <button
                     type="submit"
                     className="sd-portal-btn sd-portal-btn--primary"
-                    disabled={bookingSubmitting}
+                    disabled={
+                      bookingSubmitting ||
+                      (profileLoaded &&
+                        merchantProfile?.status.toLowerCase() !== 'approved' &&
+                        user?.role !== ROLES.customer)
+                    }
                   >
                     {bookingSubmitting ? 'Dispatching Parcel...' : '📦 Confirm & Dispatch Merchant Parcel'}
                   </button>
@@ -999,7 +1170,7 @@ export function MerchantPortalPage() {
                 <button
                   type="button"
                   className="sd-portal-btn sd-portal-btn--secondary"
-                  onClick={loadZonesAndDeliveries}
+                  onClick={() => void loadZonesAndDeliveries(merchantProfile)}
                 >
                   Refresh Deliveries
                 </button>
@@ -1036,14 +1207,22 @@ export function MerchantPortalPage() {
                           </td>
                           <td>{parcel.dropoffAddress}</td>
                           <td>
-                            {parcel.weightKg} kg • <strong>LKR {parcel.estimatedFee.toFixed(2)}</strong>
+                            {parcel.weightKg > 0 ? `${parcel.weightKg} kg • ` : ''}
+                            <strong>LKR {parcel.estimatedFee.toFixed(2)}</strong>
                           </td>
                           <td>
                             <span className="sd-badge sd-badge--active">{parcel.currentStatus}</span>
                           </td>
                           <td>{new Date(parcel.createdAtUtc).toLocaleDateString()}</td>
                           <td style={{ textAlign: 'right' }}>
-                            <div style={{ display: 'inline-flex', gap: '0.5rem' }}>
+                            <div style={{ display: 'inline-flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              <Link
+                                to={`/merchant/orders/${parcel.id}`}
+                                className="sd-portal-btn sd-portal-btn--primary"
+                                style={{ height: '32px', padding: '0 0.75rem', fontSize: '0.78rem', textDecoration: 'none' }}
+                              >
+                                Order &amp; Webhook Log
+                              </Link>
                               <button
                                 type="button"
                                 className="sd-portal-btn sd-portal-btn--secondary"
@@ -1056,7 +1235,11 @@ export function MerchantPortalPage() {
                                 type="button"
                                 className="sd-portal-btn sd-portal-btn--secondary"
                                 style={{ height: '32px', padding: '0 0.75rem', fontSize: '0.78rem' }}
-                                onClick={() => parcelsApi.downloadReceipt(parcel.id)}
+                                onClick={() =>
+                                  merchantProfile?.status.toLowerCase() === 'approved'
+                                    ? merchantApi.downloadOrderReceipt(parcel.id)
+                                    : parcelsApi.downloadReceipt(parcel.id)
+                                }
                               >
                                 Receipt PDF
                               </button>

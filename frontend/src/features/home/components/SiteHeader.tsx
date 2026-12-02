@@ -28,6 +28,7 @@ export function SiteHeader() {
         {isMerchantSection ? (
           <>
             <Link to="/merchant/portal?tab=bookings">Book &amp; Track Deliveries</Link>
+            <Link to="/merchant/webhooks">Delivery &amp; Webhook Logs</Link>
             <Link to="/merchant/portal?tab=api-keys">API &amp; OAuth Keys</Link>
             <Link to="/merchant/status">Application Status</Link>
             <Link to="/merchant/portal?tab=settings">Account Settings</Link>

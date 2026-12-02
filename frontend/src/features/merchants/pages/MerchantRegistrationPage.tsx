@@ -157,7 +157,10 @@ export function MerchantRegistrationPage() {
     }
     setRegNumberError(null)
 
-    const emailValidationError = validateMerchantEmail(contactEmail)
+    const isSignedInAccountEmail =
+      Boolean(user?.email) &&
+      contactEmail.trim().toLowerCase() === user?.email.trim().toLowerCase()
+    const emailValidationError = isSignedInAccountEmail ? null : validateMerchantEmail(contactEmail)
     if (emailValidationError) {
       setEmailError(emailValidationError)
       setError(emailValidationError)
@@ -484,7 +487,14 @@ export function MerchantRegistrationPage() {
                         if (emailError) setEmailError(validateMerchantEmail(e.target.value))
                       }}
                       onBlur={() => {
-                        if (contactEmail.trim()) setEmailError(validateMerchantEmail(contactEmail))
+                        const isSignedInAccountEmail =
+                          Boolean(user?.email) &&
+                          contactEmail.trim().toLowerCase() === user?.email.trim().toLowerCase()
+                        if (contactEmail.trim() && !isSignedInAccountEmail) {
+                          setEmailError(validateMerchantEmail(contactEmail))
+                        } else {
+                          setEmailError(null)
+                        }
                       }}
                       aria-invalid={!!emailError}
                       required
