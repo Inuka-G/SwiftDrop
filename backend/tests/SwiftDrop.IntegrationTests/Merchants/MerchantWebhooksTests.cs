@@ -13,6 +13,7 @@ using SwiftDrop.Merchants.Business.Services;
 using SwiftDrop.Parcels.Contracts.Dtos;
 using SwiftDrop.Parcels.Contracts.Events;
 using SwiftDrop.Pricing.Data.Persistence;
+using SwiftDrop.SharedKernel.Messaging;
 using SwiftDrop.Webhooks.Business.Services;
 using SwiftDrop.Webhooks.Contracts;
 
@@ -85,11 +86,14 @@ public sealed class MerchantWebhooksTests(SwiftDropApiFactory factory)
         var firstHistory = Assert.Single(history);
         Assert.Equal("Created", firstHistory.ToStatus);
 
-        // 6. Dispatch a status change webhook event (returns 500 from receiver -> Retrying)
+        // 6. Dispatch a status change webhook event through the registered integration event handler
+        //    (verifies the exact handler pipeline invoked by RabbitMQ q.webhooks.parcel-status)
         using (var scope = factory.Services.CreateScope())
         {
-            var webhooks = scope.ServiceProvider.GetRequiredService<IWebhookService>();
-            await webhooks.DispatchStatusChangedAsync(new ParcelStatusChangedIntegrationEvent(
+            var webhookHandler = scope.ServiceProvider
+                .GetServices<IIntegrationEventHandler<ParcelStatusChangedIntegrationEvent>>()
+                .Single(h => h.GetType().Name == "ParcelStatusChangedWebhookHandler");
+            await webhookHandler.HandleAsync(new ParcelStatusChangedIntegrationEvent(
                 Guid.NewGuid(),
                 createdOrder.ParcelId,
                 createdOrder.TrackingNumber,
@@ -99,7 +103,7 @@ public sealed class MerchantWebhooksTests(SwiftDropApiFactory factory)
                 "PickedUp",
                 null,
                 DateTime.UtcNow,
-                merchantId));
+                merchantId), CancellationToken.None);
         }
 
         // 7. Inspect the Delivery Log for that specific order -> verify Retrying / HTTP 500
