@@ -6,9 +6,16 @@ export type RangeValidity = 'valid' | 'empty' | 'reversed' | 'too-long' | 'futur
 
 function dateString(date: Date) { return date.toISOString().slice(0, 10) }
 function utcDate(value: string) { return new Date(`${value}T00:00:00.000Z`) }
+function colomboDate(now: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)!.value
+  return new Date(Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day'))))
+}
 
 export function presetRange(preset: 'last7' | 'last30' | 'thisMonth', now = new Date()): DateRange {
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  const today = colomboDate(now)
   const from = new Date(today)
   if (preset === 'last7') from.setUTCDate(from.getUTCDate() - 6)
   if (preset === 'last30') from.setUTCDate(from.getUTCDate() - 29)

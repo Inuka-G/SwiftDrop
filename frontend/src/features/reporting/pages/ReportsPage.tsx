@@ -9,7 +9,13 @@ import './ReportsPage.css'
 type Preset = typeof REPORT_PRESETS[number]
 const PRESET_LABELS: Record<Preset, string> = { last7: 'Last 7 days', last30: 'Last 30 days', thisMonth: 'This month' }
 
-function utcToday() { return new Date().toISOString().slice(0, 10) }
+function colomboToday() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date())
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)!.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
 function totals(days: DailyDeliveryCountDto[]) { return days.reduce((result, day) => ({ created: result.created + day.created, delivered: result.delivered + day.delivered, failed: result.failed + day.failed }), { created: 0, delivered: 0, failed: 0 }) }
 function SectionError({ retry }: { retry: () => void }) { return <div className="reports-error" role="alert"><span>We could not load this section.</span><button type="button" onClick={retry}>Try again</button></div> }
 function Skeleton({ className = '' }: { className?: string }) { return <div className={`reports-skeleton ${className}`} aria-hidden="true" /> }
@@ -66,7 +72,7 @@ export function ReportsPage() {
   const [selectedPreset, setSelectedPreset] = useState<Preset | null>('last7')
   const [page, setPage] = useState(1)
   const [exportError, setExportError] = useState(false)
-  const today = utcToday()
+  const today = colomboToday()
   const validity = validateRange(range, today)
   const valid = validity === 'valid'
   const previous = useMemo(() => valid ? previousPeriod(range) : { from: '', to: '' }, [range, valid])
@@ -86,7 +92,7 @@ export function ReportsPage() {
     ? 'Invalid Date Range Selected. The start date must be on or before the end date. Please adjust your selection to continue reporting.'
     : validity === 'too-long'
       ? `Range Exceeds Limit. The date range cannot be longer than ${REPORT_MAX_RANGE_DAYS} days.`
-      : validity === 'future' ? 'Invalid Date Range Selected. Dates cannot be later than today (UTC).'
+      : validity === 'future' ? 'Invalid Date Range Selected. Dates cannot be later than today in Asia/Colombo time.'
         : validity === 'empty' ? 'Select both a start date and an end date to view reports.'
           : 'Invalid Date Range Selected. Please adjust the dates to continue reporting.'
 
@@ -138,7 +144,7 @@ export function ReportsPage() {
         <label><span>From</span><input type="date" value={range.from} max={today} aria-invalid={validity !== 'valid'} aria-describedby={rangeError ? 'reports-range-error' : undefined} onChange={(event) => editDate('from', event.target.value)}/></label>
         <span className="reports-date-to">to</span>
         <label><span>To</span><input type="date" value={range.to} max={today} aria-invalid={validity !== 'valid'} aria-describedby={rangeError ? 'reports-range-error' : undefined} onChange={(event) => editDate('to', event.target.value)}/></label>
-        <small>Days are counted in UTC.</small>
+        <small>Days are counted in Asia/Colombo time.</small>
       </div>
     </section>
     {rangeError ? <div className="reports-range-banner" id="reports-range-error" role="alert">{rangeErrorContent}</div> : <>

@@ -1,6 +1,8 @@
 import axios from 'axios'
 import { useEffect, useMemo, useState } from 'react'
 import { authService } from '../../../services/auth.service'
+import { useAuth } from '../../identity/useAuth'
+import { ROLES } from '../../../lib/constants'
 import { COURIER_SEARCH_DEBOUNCE_MS, USE_MOCKS } from '../../../lib/constants'
 import { useCourierWorkload } from '../hooks/useCourierWorkload'
 import { useDeleteCourier, useUpdateCourier } from '../hooks/useCourierMutations'
@@ -24,11 +26,13 @@ function WorkloadError({ unauthorized, retry }: { unauthorized: boolean; retry: 
   return <div className="courier-table-state" role="alert"><strong>{unauthorized ? 'Your session has expired or you cannot access courier workload.' : 'We could not load the courier list.'}</strong><button type="button" onClick={() => { if (unauthorized) { authService.clearAccessToken(); window.location.assign('/admin') } else retry() }}>{unauthorized ? 'Sign in again' : 'Try again'}</button></div>
 }
 
-function EmptyFleet({ onRegister }: { onRegister: (opener: HTMLElement) => void }) {
-  return <section className="courier-empty-state"><span aria-hidden="true">▰</span><h2>No couriers registered yet</h2><p>Start building your dispatch workforce. Add drivers, assign regional zones, and track active deliveries on the live workload board.</p><button type="button" className="dispatch-primary-button" onClick={(event) => onRegister(event.currentTarget)}>＋ Register courier</button></section>
+function EmptyFleet({ onRegister }: { onRegister?: (opener: HTMLElement) => void }) {
+  return <section className="courier-empty-state"><span aria-hidden="true">▰</span><h2>No couriers registered yet</h2><p>Start building your dispatch workforce. Add drivers, assign regional zones, and track active deliveries on the live workload board.</p>{onRegister && <button type="button" className="dispatch-primary-button" onClick={(event) => onRegister(event.currentTarget)}>＋ Register courier</button>}</section>
 }
 
 export function CourierWorkloadPage() {
+  const { user } = useAuth()
+  const canRegisterCourier = user?.role === ROLES.admin
   const [dialog, setDialog] = useState<'register' | 'edit' | null>(null)
   const [selectedCourier, setSelectedCourier] = useState<CourierDto | null>(null)
   const [dialogOpener, setDialogOpener] = useState<HTMLElement | null>(null)
@@ -133,7 +137,7 @@ export function CourierWorkloadPage() {
   return <main className="courier-workload-page">
     <header className="courier-workload-header">
       <div><p className="courier-workload-eyebrow"><span aria-hidden="true">♧</span> Fleet capacity &amp; utilization</p><h1>Courier workload</h1></div>
-      <button type="button" className="dispatch-primary-button courier-register-button" onClick={(event) => openRegister(event.currentTarget)}>＋ Register courier</button>
+      {canRegisterCourier && <button type="button" className="dispatch-primary-button courier-register-button" onClick={(event) => openRegister(event.currentTarget)}>＋ Register courier</button>}
     </header>
 
     {USE_MOCKS && import.meta.env.DEV && <p className="dispatch-sample-tag">Sample data</p>}
@@ -145,7 +149,7 @@ export function CourierWorkloadPage() {
         <article className="courier-stat-card"><span>Default sort</span><strong className="courier-sort-value">↕</strong><small>{mostActiveFirst ? 'Most jobs first' : 'Fewest jobs first'}</small></article>
       </section>
 
-      {couriers.length === 0 && totalCount === 0 && !filtered ? <EmptyFleet onRegister={openRegister} /> : <>
+      {couriers.length === 0 && totalCount === 0 && !filtered ? <EmptyFleet onRegister={canRegisterCourier ? openRegister : undefined} /> : <>
         <section className="courier-filter-bar" aria-label="Filter couriers">
           <label className="courier-search-field"><span aria-hidden="true">⌕</span><input value={rawSearch} onChange={(event) => setRawSearch(event.target.value)} placeholder="Search courier name or plate (e.g. WP CAD)…" aria-label="Search courier name or license plate" /></label>
           <label className="courier-availability-filter"><span className="courier-sr-only">Availability</span><select value={availability} onChange={(event) => setAvailability(event.target.value as CourierAvailabilityFilter)}><option value="all">All Availability</option><option value="available">Available</option><option value="unavailable">Unavailable</option></select></label>
@@ -175,7 +179,7 @@ export function CourierWorkloadPage() {
       </>}
     </>}
 
-    {dialog === 'register' && <RegisterCourierDialog couriers={couriers} opener={dialogOpener} onClose={closeDialog} onRegistered={(courier) => setToast({ title: 'Courier registered', message: `${courier.name} is now on the workload board.`, kind: 'success' })} onEditExisting={(courier, opener) => openEdit(courier, opener)} />}
+    {dialog === 'register' && <RegisterCourierDialog opener={dialogOpener} onClose={closeDialog} />}
     {dialog === 'edit' && activeEditCourier && <EditCourierDialog key={`${activeEditCourier.courierId}-${query.dataUpdatedAt}`} courier={activeEditCourier} opener={dialogOpener} onClose={closeDialog} onUpdated={(courier) => setToast({ title: 'Courier updated', message: `${courier.name}'s profile has been updated.`, kind: 'success' })} onRefresh={refreshSelectedCourier} />}
     {toast && <CourierToast data={toast} onClose={() => setToast(null)} />}
   </main>

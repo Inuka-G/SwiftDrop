@@ -1,6 +1,5 @@
-import type { AssignmentDto, CourierDto, CourierPageDto, UnassignedParcelDto, UnassignedParcelPageDto } from '../types/dispatch.types'
+import type { AssignmentDto, CourierDto, CourierPageDto, CourierRegistrationResultDto, UnassignedParcelDto, UnassignedParcelPageDto } from '../types/dispatch.types'
 import type { CourierWorkloadPageDto, RegisterCourierRequest, UpdateCourierRequest } from '../types/dispatch.types'
-import { getMockCourierUser } from '../../identity'
 
 const baseTime = Date.now()
 const zones = ['90c10000-0000-4000-8000-000000000001', '90c10000-0000-4000-8000-000000000002', '90c10000-0000-4000-8000-000000000003', '90c10000-0000-4000-8000-000000000004']
@@ -47,21 +46,18 @@ export function getMockCourierWorkloadPage(pageSize: number): CourierWorkloadPag
   return { items: mockCouriers.slice(0, pageSize), page: 1, pageSize, totalCount: mockCouriers.length }
 }
 
-export function registerMockCourier(request: RegisterCourierRequest): CourierDto {
-  const user = getMockCourierUser(request.userId)
-  if (!user?.isActive || user.role !== 'COURIER') throw Object.assign(new Error('Account is not eligible.'), { response: { status: 400 } })
-  if (mockCouriers.some((courier) => courier.courierId === request.userId)) throw Object.assign(new Error('Courier already exists.'), { response: { status: 409 } })
+export function registerMockCourier(request: RegisterCourierRequest): CourierRegistrationResultDto {
   const courier: CourierDto = {
-    courierId: request.userId,
-    name: user.fullName,
-    zoneId: request.zoneId ?? null,
+    courierId: crypto.randomUUID(),
+    name: request.fullName,
+    zoneId: null,
     isAvailable: true,
-    vehicleType: request.vehicleType ?? null,
-    licensePlate: request.licensePlate ?? null,
+    vehicleType: request.vehicleType,
+    licensePlate: request.licensePlate,
     activeDeliveryCount: 0,
   }
   mockCouriers.unshift(courier)
-  return courier
+  return { courier, initialPassword: `Mock-${crypto.randomUUID()}!` }
 }
 
 export function updateMockCourier(courierId: string, request: UpdateCourierRequest): CourierDto {

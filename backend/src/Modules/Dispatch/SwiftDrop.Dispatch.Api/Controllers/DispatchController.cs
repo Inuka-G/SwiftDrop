@@ -44,6 +44,8 @@ public sealed class DispatchController(IDispatchService dispatch, IValidator<Lis
             DispatchFailure.ParcelNotFound => new NotFoundException("Parcel was not found."),
             DispatchFailure.ParcelNotAssignable => new ConflictException("Parcel is not available for assignment."),
             DispatchFailure.CourierNotEligible => new ForbiddenException("Courier is not eligible for assignment."),
+            DispatchFailure.CourierDailyAssignmentLimitReached => new ConflictException(
+                $"Courier has reached the daily assignment limit of {DispatchLimits.DailyCourierParcelLimit} parcels (Asia/Colombo day)."),
             DispatchFailure.ConcurrencyConflict => new ConflictException("Parcel assignment changed concurrently. Reload and try again."),
             _ => new InvalidOperationException("Unknown dispatch failure.")
         };

@@ -76,10 +76,15 @@ export interface CourierWorkloadPageDto {
 }
 
 export interface RegisterCourierRequest {
-  userId: string
-  zoneId?: string
-  vehicleType?: string
-  licensePlate?: string
+  fullName: string
+  email: string
+  vehicleType: string
+  licensePlate: string
+}
+
+export interface CourierRegistrationResultDto {
+  courier: CourierDto
+  initialPassword: string
 }
 
 export interface UpdateCourierRequest {

@@ -2398,6 +2398,7 @@ h1 {
 
 .courier-availability-filter select,
 .courier-form-field select,
+.courier-form-field > input,
 .courier-combobox-control {
   width: 100%;
   min-height: var(--dashboard-measure-2-5);
@@ -2407,6 +2408,39 @@ h1 {
   color: var(--color-on-surface);
   background: var(--color-surface-container-low);
   font-size: var(--dashboard-measure-0-82);
+}
+
+.courier-form-field > input {
+  font-weight: 400;
+}
+
+.courier-form-field > input::placeholder {
+  color: var(--color-outline);
+}
+
+.admin-form-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--dashboard-measure-2-5);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid transparent;
+  border-radius: var(--radius-default);
+  color: var(--color-on-surface);
+  background: var(--color-surface-container-low);
+  font-family: var(--font-body);
+  font-size: var(--dashboard-measure-0-82);
+  font-weight: 400;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.admin-form-control::placeholder {
+  color: var(--color-outline);
+}
+
+.admin-form-control:focus {
+  border-color: var(--dashboard-primary);
+  box-shadow: 0 0 0 var(--zones-focus-ring) var(--dashboard-primary-soft);
+  outline: 0;
 }
 
 .courier-count-label {
@@ -2901,6 +2935,29 @@ h1 {
   gap: var(--space-md);
   overflow-y: auto;
   padding: 0 var(--space-lg) var(--space-lg);
+}
+
+.courier-created-summary {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border-radius: var(--radius-default);
+  background: var(--color-surface-container-low);
+}
+
+.courier-created-summary strong { color: var(--color-on-surface); }
+.courier-created-summary span,
+.courier-created-summary small { color: var(--color-on-surface-variant); }
+
+.courier-password-copy {
+  min-height: var(--dashboard-measure-2-5);
+  margin-inline: var(--space-sm);
+  padding-inline: var(--space-md);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-default);
+  color: var(--color-on-surface);
+  background: var(--color-surface-container-lowest);
+  cursor: pointer;
 }
 
 .courier-form-field,

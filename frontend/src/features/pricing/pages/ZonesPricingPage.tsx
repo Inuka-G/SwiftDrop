@@ -548,6 +548,7 @@ function ZoneFormDialog({
           </span>
 
           <input
+            className="admin-form-control"
             autoComplete="off"
             maxLength={ZONE_NAME_MAX_LENGTH}
             required
@@ -579,8 +580,9 @@ function ZoneFormDialog({
           </span>
 
           <textarea
+            className="admin-form-control"
             maxLength={ZONE_DESCRIPTION_MAX_LENGTH}
-            rows={3}
+            rows={2}
             value={form.description}
             disabled={mutation.isPending}
             onChange={(event) =>
@@ -597,7 +599,7 @@ function ZoneFormDialog({
           </div>
 
           {!currentZone ? (
-            <p>Set the initial Standard and Express rates for this zone. The zone will be created first, followed by its pricing rules.</p>
+            <p>Set the Standard and Express rates used for deliveries in this zone.</p>
           ) : pricingRulesQuery.isLoading ? (
             <p role="status">Loading pricing rules…</p>
           ) : pricingRulesQuery.isError ? (
@@ -621,6 +623,7 @@ function ZoneFormDialog({
                 <label className="zones-field" key={field}>
                   <span>{label}</span>
                   <input
+                    className="admin-form-control"
                     type="number"
                     min="0"
                     step="any"
