@@ -9,6 +9,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:5017',
       '/hubs': { target: 'http://localhost:5017', ws: true },
+      '/signin-google': 'http://localhost:5017',
     },
   },
 })

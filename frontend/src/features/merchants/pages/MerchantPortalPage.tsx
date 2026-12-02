@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { ROLES } from '../../../lib/constants'
+import { BACKEND_ORIGIN, ROLES } from '../../../lib/constants'
 import { SiteHeader } from '../../home/components/SiteHeader'
 import { useAuth } from '../../identity/useAuth'
 import { parcelsApi } from '../../parcels/api/parcels.api'
@@ -567,7 +567,9 @@ export function MerchantPortalPage() {
   const displayClientSecret =
     createdClient?.plainTextClientSecret ?? '<PASTE_YOUR_SAVED_CLIENT_SECRET>'
 
-  const apiOrderCurlSnippet = `curl -X POST http://localhost:5017/api/v1/merchant/orders \\
+  const apiOrigin = BACKEND_ORIGIN || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5017')
+
+  const apiOrderCurlSnippet = `curl -X POST ${apiOrigin}/api/v1/merchant/orders \\
   -H "Content-Type: application/json" \\
   -H "X-Api-Key: ${displayApiKey}" \\
   -d '{
@@ -582,7 +584,7 @@ export function MerchantPortalPage() {
     "paymentMethod": "COD"
   }'`
 
-  const oauthTokenCurlSnippet = `curl -X POST http://localhost:5017/api/v1/oauth/token \\
+  const oauthTokenCurlSnippet = `curl -X POST ${apiOrigin}/api/v1/oauth/token \\
   -H "Content-Type: application/x-www-form-urlencoded" \\
   -d "grant_type=client_credentials" \\
   -d "client_id=${displayClientId}" \\

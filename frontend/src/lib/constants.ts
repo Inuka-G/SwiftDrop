@@ -35,8 +35,8 @@ export const ZONE_DESCRIPTION_MAX_LENGTH = 250
 
 
 
-/** Where the backend runs. Used for browser redirects that must go to the backend itself, such as Google login. */
-export const BACKEND_ORIGIN = import.meta.env.VITE_BACKEND_ORIGIN ?? 'http://localhost:5017'
+/** Where the backend runs. Defaults to same-origin (proxied by Vite in dev and nginx in Docker/K8s). */
+export const BACKEND_ORIGIN = (import.meta.env.VITE_BACKEND_ORIGIN ?? '').replace(/\/+$/, '')
 
 /** Opening this in the browser starts "Login with Google". The backend later redirects to /auth/google/callback. */
 export const GOOGLE_LOGIN_URL = `${BACKEND_ORIGIN}/api/v1/auth/google/login`
