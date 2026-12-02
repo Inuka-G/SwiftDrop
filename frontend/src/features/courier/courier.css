@@ -543,13 +543,59 @@
   gap: 8px;
 }
 
-.stop-card .contact-actions {
+.stop-then {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.stop-then strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.stop-card-actions {
+  display: grid;
+  gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
-.stop-card .contact-actions .icon-button {
+.next-step {
+  display: grid;
+  gap: 6px;
+}
+
+.stop-card .contact-actions .btn {
   flex: 1;
+  min-height: 42px;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Runs page: one column on phones, a wider two-column board on laptops. */
+.runs-page {
+  display: grid;
+  gap: 14px;
+}
+
+@media (min-width: 900px) {
+  .courier-screen:has(.runs-page) {
+    width: min(100%, 1000px);
+    padding-top: 28px;
+  }
+
+  .runs-page .stop-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  .runs-page .stop-card {
+    grid-template-rows: 1fr auto;
+  }
 }
 
 .empty-state {
@@ -970,8 +1016,54 @@
   font-weight: 600;
 }
 
+.bottom-nav-item {
+  position: relative;
+  border-radius: 12px;
+}
+
 .bottom-nav-item.active {
   color: var(--primary);
+}
+
+/* A short bar above the active tab, instead of relying on the browser's focus box. */
+.bottom-nav-item.active::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 32px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--primary);
+  content: '';
+  transform: translateX(-50%);
+}
+
+.bottom-nav-item:focus {
+  outline: none;
+}
+
+.bottom-nav-item:focus-visible {
+  outline: 3px solid rgb(31 90 224 / 35%);
+  outline-offset: -4px;
+}
+
+/* On laptops the tab bar floats as a compact bar instead of spanning the whole screen. */
+@media (min-width: 900px) {
+  .bottom-nav {
+    right: auto;
+    bottom: 16px;
+    left: 50%;
+    width: 420px;
+    padding-bottom: 0;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgb(18 24 38 / 12%);
+    transform: translateX(-50%);
+  }
+
+  .bottom-nav-item.active::before {
+    top: 0;
+  }
 }
 
 @media (max-width: 380px) {

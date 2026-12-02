@@ -25,7 +25,7 @@ export function RunsPage({ view }: { view: 'active' | 'completed' }) {
     .filter(({ delivery }) => (view === 'active') !== isClosed(delivery.currentStatus))
 
   return (
-    <>
+    <div className="runs-page">
       <TopBar
         eyebrow={<>Active run · {today}</>}
         title={view === 'active' ? 'My Runs' : 'Completed Today'}
@@ -41,7 +41,7 @@ export function RunsPage({ view }: { view: 'active' | 'completed' }) {
           <div>
             <p className="label">Deliveries</p>
             <p className="ledger-value">
-              {ledger.closed} <span>/ {ledger.total} runs</span>
+              {ledger.closed} <span>of {ledger.total} done</span>
             </p>
           </div>
           <button className="icon-button" type="button" onClick={() => void refetch()} disabled={isFetching}
@@ -90,7 +90,7 @@ export function RunsPage({ view }: { view: 'active' | 'completed' }) {
           ))}
         </div>
       )}
-    </>
+    </div>
   )
 }
 
