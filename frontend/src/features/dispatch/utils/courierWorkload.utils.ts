@@ -1,5 +1,5 @@
 import { COURIER_LICENSE_PLATE_MAX_LENGTH, COURIER_VEHICLE_TYPES } from '../../../lib/constants'
-import type { CourierDto, RegisterCourierRequest, UpdateCourierRequest } from '../types/dispatch.types'
+import type { CourierDto, UpdateCourierRequest } from '../types/dispatch.types'
 
 export interface CourierFormValues {
   zoneId: string
@@ -79,14 +79,4 @@ export function mapCourierMutationError(status: number | undefined, action: 'reg
   if (status === 404 && action === 'update') return 'not-found'
   if ((status === 400 || status === 403) && action === 'register') return 'ineligible'
   return 'generic'
-}
-
-export function registerCourierPayload(userId: string, values: CourierFormValues): RegisterCourierRequest {
-  const licensePlate = normalizeLicensePlate(values.licensePlate)
-  return {
-    userId,
-    ...(values.zoneId ? { zoneId: values.zoneId } : {}),
-    ...(values.vehicleType ? { vehicleType: values.vehicleType } : {}),
-    ...(licensePlate ? { licensePlate } : {}),
-  }
 }

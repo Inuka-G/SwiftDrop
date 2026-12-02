@@ -10,8 +10,14 @@ public sealed record DispatchParcelPage(IReadOnlyList<DispatchParcelDto> Items, 
 public sealed record AssignCourierCommand(Guid CourierId, Guid AssignedBy);
 public sealed record AssignmentDto(Guid ParcelId, Guid CourierId, Guid AssignedBy, DateTimeOffset AssignedAt);
 
+public static class DispatchLimits
+{
+    public const int DailyCourierParcelLimit = 20;
+}
+
 public enum DispatchFailure { ParcelNotFound, ParcelNotAssignable, CourierNotEligible, ConcurrencyConflict,
-    CourierAlreadyRegistered, CourierProfileNotFound, CourierHasActiveDeliveries, ZoneNotFound }
+    CourierAlreadyRegistered, CourierProfileNotFound, CourierHasActiveDeliveries, ZoneNotFound, CourierAccountAlreadyExists,
+    CourierDailyAssignmentLimitReached }
 public sealed record DispatchResult<T>(T? Value, DispatchFailure? Failure)
 {
     public bool IsSuccess => Failure is null;
@@ -36,6 +42,12 @@ public sealed record CourierProfileResult(CourierProfileDto? Profile, DispatchFa
     public static CourierProfileResult Success(CourierProfileDto profile) => new(profile, null);
     public static CourierProfileResult Fail(DispatchFailure failure) => new(null, failure);
 }
+public sealed record CourierRegistrationResult(CourierProfileDto? Profile, string? InitialPassword, DispatchFailure? Failure)
+{
+    public bool IsSuccess => Failure is null;
+    public static CourierRegistrationResult Success(CourierProfileDto profile, string initialPassword) => new(profile, initialPassword, null);
+    public static CourierRegistrationResult Fail(DispatchFailure failure) => new(null, null, failure);
+}
 
 public interface IDispatchService
 {
@@ -46,6 +58,8 @@ public interface IDispatchService
     Task<DispatchResult<AssignmentDto>> AssignAsync(Guid parcelId, Guid courierId, Guid assignedBy, CancellationToken ct);
     Task<CourierProfileResult> RegisterCourierAsync(Guid courierId, Guid? zoneId, string? vehicleType,
         string? licensePlate, CancellationToken ct);
+    Task<CourierRegistrationResult> RegisterNewCourierAsync(string fullName, string email, string vehicleType,
+        string licensePlate, CancellationToken ct);
     Task<CourierProfileResult> UpdateCourierAsync(Guid courierId, Guid? zoneId, bool? isAvailable,
         string? vehicleType, string? licensePlate, CancellationToken ct);
     Task<DispatchResult<bool>> DeleteCourierAsync(Guid courierId, CancellationToken ct);

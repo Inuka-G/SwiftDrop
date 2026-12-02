@@ -83,7 +83,8 @@ export function DispatchBoardPage() {
   }
 
   const rows = data?.items ?? []
-  const assignedRows = (assignedQuery.data?.items ?? []).filter((parcel) => parcel.courierId && parcel.assignmentState === 'ASSIGNED')
+  const courierRows = (assignedQuery.data?.items ?? []).filter((parcel) =>
+    parcel.courierId && ['ASSIGNED', 'COMPLETED'].includes(parcel.assignmentState.toUpperCase()))
   const filtered = Boolean(filters.from || filters.to)
   const showLoading = isValid && query.isLoading
 
@@ -130,16 +131,16 @@ export function DispatchBoardPage() {
 
     <section className="dispatch-table-card" aria-label="Assigned parcels" style={{ marginTop: '1.5rem' }}>
       <div className="dispatch-board-title-group" style={{ padding: '1rem 1.25rem' }}>
-        <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Assigned parcels</h2>
-        <span className="dispatch-active-queue">{assignedRows.length} assigned</span>
+        <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Courier parcels</h2>
+        <span className="dispatch-active-queue">{courierRows.length} assigned or completed</span>
       </div>
       <div className="dispatch-table-scroll"><table className="dispatch-table">
         <thead><tr><th scope="col">Tracking number</th><th scope="col">Zone</th><th scope="col">Size</th><th scope="col">Weight (kg)</th><th scope="col">Courier</th><th scope="col">Parcel status</th><th scope="col">Assigned at</th></tr></thead>
         <tbody>
           {assignedQuery.isLoading && <tr><td colSpan={7}>Loading assigned parcels…</td></tr>}
           {assignedQuery.isError && <tr><td colSpan={7} role="alert">Assigned parcels could not be loaded. Refresh the page to retry.</td></tr>}
-          {!assignedQuery.isLoading && !assignedQuery.isError && assignedRows.length === 0 && <tr><td colSpan={7} className="dispatch-empty-queue">No parcels are currently assigned.</td></tr>}
-          {assignedRows.map((parcel) => <tr key={parcel.parcelId}>
+          {!assignedQuery.isLoading && !assignedQuery.isError && courierRows.length === 0 && <tr><td colSpan={7} className="dispatch-empty-queue">No courier deliveries to show.</td></tr>}
+          {courierRows.map((parcel) => <tr key={parcel.parcelId}>
             <td><strong>{parcel.trackingNumber}</strong></td>
             <td><span className="dispatch-zone-chip" title={parcel.zoneId}>{parcelZoneLabel({ parcelId: parcel.parcelId, trackingNumber: parcel.trackingNumber, zoneId: parcel.zoneId, createdAt: parcel.createdAt, weightKg: parcel.weightKg, sizeCategory: parcel.sizeCategory })}</span></td>
             <td><span className="dispatch-size-tag">{parcel.sizeCategory || '—'}</span></td>

@@ -48,6 +48,17 @@ internal sealed class ParcelRepository(ParcelsDbContext db) : IParcelRepository
                 p.WeightKg, p.SizeCategory))
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<ParcelReportingSnapshot>> GetReportingSnapshotAsync(CancellationToken ct)
+    {
+        var parcels = await db.Parcels.AsNoTracking()
+            .Select(p => new { p.Id, p.CreatedAtUtc, p.UpdatedAtUtc, p.CurrentStatus })
+            .ToListAsync(ct);
+        return parcels.Select(p => new ParcelReportingSnapshot(p.Id,
+            new DateTimeOffset(DateTime.SpecifyKind(p.CreatedAtUtc, DateTimeKind.Utc)),
+            new DateTimeOffset(DateTime.SpecifyKind(p.UpdatedAtUtc, DateTimeKind.Utc)), p.CurrentStatus))
+            .ToArray();
+    }
+
     public async Task<IReadOnlyList<Parcel>> GetForCourierAsync(Guid courierId, DateTime closedSinceUtc, CancellationToken ct) =>
         await db.Parcels
             .AsNoTracking()

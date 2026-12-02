@@ -3,60 +3,60 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { COURIER_LICENSE_PLATE_MAX_LENGTH, COURIER_VEHICLE_TYPES, USE_MOCKS } from '../../../lib/constants'
 import { authService } from '../../../services/auth.service'
-import type { UserDto } from '../../identity'
 import { useRegisterCourier } from '../hooks/useCourierMutations'
 import { useAccessibleDialog } from '../hooks/useAccessibleDialog'
-import type { CourierDto } from '../types/dispatch.types'
-import { isLicensePlateValid, isDuplicateCourier, mapCourierMutationError, normalizeLicensePlate, registerCourierPayload } from '../utils/courierWorkload.utils'
-import { CourierUserCombobox } from './CourierUserCombobox'
+import type { CourierRegistrationResultDto, RegisterCourierRequest } from '../types/dispatch.types'
+import { isLicensePlateValid, normalizeLicensePlate } from '../utils/courierWorkload.utils'
 
-type RegisterError = 'ineligible' | 'generic'
-
-export function RegisterCourierDialog({ couriers, opener, onClose, onRegistered, onEditExisting }: {
-  couriers: CourierDto[]
+export function RegisterCourierDialog({ opener, onClose }: {
   opener: HTMLElement | null
   onClose: () => void
-  onRegistered: (courier: CourierDto) => void
-  onEditExisting: (courier: CourierDto, opener: HTMLElement | null) => void
 }) {
-  const [selectedUser, setSelectedUser] = useState<UserDto | null>(null)
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
   const [vehicleType, setVehicleType] = useState('')
   const [licensePlate, setLicensePlate] = useState('')
-  const [error, setError] = useState<RegisterError | null>(null)
-  const [duplicateVisible, setDuplicateVisible] = useState(false)
-  const [serverDuplicateUserId, setServerDuplicateUserId] = useState<string | null>(null)
+  const [result, setResult] = useState<CourierRegistrationResultDto | null>(null)
+  const [error, setError] = useState<'duplicate' | 'generic' | null>(null)
   const [plateTouched, setPlateTouched] = useState(false)
+  const [copied, setCopied] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
-  const userRef = useRef<HTMLInputElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
   const mutation = useRegisterCourier()
-  const duplicateCourier = selectedUser ? couriers.find((courier) => courier.courierId === selectedUser.id) : undefined
-  const selectedIsDuplicate = Boolean(selectedUser && (isDuplicateCourier(selectedUser.id, couriers) || serverDuplicateUserId === selectedUser.id))
-  const plateValid = isLicensePlateValid(licensePlate)
-  const handleKeyDown = useAccessibleDialog(dialogRef, userRef, opener, mutation.isPending, onClose)
+  const plateValid = isLicensePlateValid(licensePlate) && licensePlate.trim().length > 0
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  const formValid = fullName.trim().length >= 2 && emailValid && vehicleType.length > 0 && plateValid
+  const handleKeyDown = useAccessibleDialog(dialogRef, emailRef, opener, mutation.isPending, onClose)
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selectedUser || selectedIsDuplicate || !plateValid || mutation.isPending) return
+    if (!formValid || mutation.isPending) return
     setError(null)
-    setDuplicateVisible(false)
     try {
-      const courier = await mutation.mutateAsync(registerCourierPayload(selectedUser.id, {
-        zoneId: '', isAvailable: true, vehicleType, licensePlate,
-      }))
-      onRegistered(courier)
-      onClose()
+      const courier = await mutation.mutateAsync({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        vehicleType,
+        licensePlate: normalizeLicensePlate(licensePlate),
+      } satisfies RegisterCourierRequest)
+      setResult(courier)
     } catch (cause) {
       const status = axios.isAxiosError(cause) ? cause.response?.status : undefined
-      const kind = mapCourierMutationError(status, 'register')
-      if (kind === 'duplicate') {
-        setServerDuplicateUserId(selectedUser.id)
-        setDuplicateVisible(true)
-      }
-      else if (kind === 'ineligible') setError('ineligible')
-      else if (kind === 'unauthorized') {
+      if (status === 401 || status === 403) {
         authService.clearAccessToken()
         window.location.assign('/admin')
-      } else setError('generic')
+      } else if (status === 409) setError('duplicate')
+      else setError('generic')
+    }
+  }
+
+  async function copyPassword() {
+    if (!result) return
+    try {
+      await navigator.clipboard.writeText(result.initialPassword)
+      setCopied(true)
+    } catch {
+      setCopied(false)
     }
   }
 
@@ -64,36 +64,30 @@ export function RegisterCourierDialog({ couriers, opener, onClose, onRegistered,
     <section className="courier-dialog" role="dialog" aria-modal="true" aria-labelledby="register-courier-title" ref={dialogRef} onKeyDown={handleKeyDown}>
       <header className="courier-dialog-header">
         <span className="courier-dialog-icon is-blue" aria-hidden="true">♙+</span>
-        <span><strong id="register-courier-title">Register courier</strong><small>Link an existing courier account to a dispatch zone and vehicle</small></span>
+        <span><strong id="register-courier-title">{result ? 'Courier account created' : 'Register courier'}</strong><small>{result ? 'Share the initial sign-in password with the courier securely.' : 'Create a new courier account and add them to the workload board.'}</small></span>
         <button type="button" className="dispatch-icon-button" aria-label="Close register courier dialog" disabled={mutation.isPending} onClick={onClose}>×</button>
       </header>
       {USE_MOCKS && import.meta.env.DEV && <p className="dispatch-sample-tag courier-dialog-sample">Sample data</p>}
-      <form onSubmit={(event) => void submit(event)}>
+      {result ? <div className="courier-dialog-body" role="status">
+        <div className="courier-created-summary"><strong>{result.courier.name}</strong><span>{email.trim()}</span><small>Courier role · Available for dispatch</small></div>
+        <label className="courier-form-field"><span>Initial sign-in password — shown once</span><span className="courier-license-control"><input readOnly value={result.initialPassword} aria-label="Initial courier password" onFocus={(event) => event.currentTarget.select()} /><button type="button" className="courier-password-copy" onClick={() => void copyPassword()}>{copied ? 'Copied' : 'Copy'}</button></span></label>
+        <p className="courier-info-note"><span aria-hidden="true">ⓘ</span>Save this password and share it with the courier securely. It will not be shown again after closing this window.</p>
+        <footer className="courier-dialog-footer"><button type="button" className="dispatch-primary-button" onClick={onClose}>Done</button></footer>
+      </div> : <form onSubmit={(event) => void submit(event)}>
         <div className="courier-dialog-body">
-          <CourierUserCombobox
-            couriers={couriers}
-            selected={selectedUser}
-            onSelect={(user) => { setSelectedUser(user); setServerDuplicateUserId(null); setDuplicateVisible(Boolean(user && isDuplicateCourier(user.id, couriers))); setError(null) }}
-            disabled={mutation.isPending}
-            duplicate={selectedIsDuplicate || duplicateVisible}
-            describedBy={duplicateVisible ? 'courier-duplicate-banner' : undefined}
-            inputRef={userRef}
-          />
-          {duplicateVisible ? <div className="courier-duplicate-banner" id="courier-duplicate-banner" role="alert"><span className="courier-error-icon" aria-hidden="true">!</span>
-            <div className="courier-error-heading"><strong>Duplicate Courier Conflict</strong><span>Already registered</span><button type="button" aria-label="Dismiss duplicate message" onClick={() => setDuplicateVisible(false)}>×</button></div>
-            <p>This user already has a courier profile. Please select another user account or {duplicateCourier ? <button type="button" className="courier-inline-link" onClick={() => onEditExisting(duplicateCourier, opener)}>edit the existing courier</button> : 'edit the existing courier'}.</p>
-          </div> : null}
-          {!duplicateVisible && error === 'ineligible' && <div className="courier-form-alert" role="alert">This account is not an active courier. Choose another account.</div>}
-          {!duplicateVisible && error === 'generic' && <div className="courier-form-alert" role="alert">The courier could not be registered. Try again.<button type="button" onClick={() => setError(null)}>Try again</button></div>}
-          <label className="courier-form-field"><span>Vehicle type</span><select value={vehicleType} disabled={mutation.isPending} onChange={(event) => setVehicleType(event.target.value)}><option value="">Select vehicle type</option>{COURIER_VEHICLE_TYPES.map((option) => <option key={option}>{option}</option>)}</select></label>
-          <label className="courier-form-field"><span>License plate</span><span className="courier-license-control"><input value={licensePlate} maxLength={COURIER_LICENSE_PLATE_MAX_LENGTH} placeholder="e.g. WP CAD-1234" disabled={mutation.isPending} aria-invalid={plateTouched && !plateValid || undefined} aria-describedby={plateTouched && !plateValid ? 'register-plate-error' : undefined} onChange={(event) => { setLicensePlate(event.target.value); setPlateTouched(true) }} onBlur={() => setLicensePlate(normalizeLicensePlate(licensePlate))} /><b aria-hidden="true">LK</b></span>{plateTouched && !plateValid && <small id="register-plate-error" className="courier-field-error">Use up to 20 letters, numbers, spaces or hyphens.</small>}</label>
-          <p className="courier-info-note"><span aria-hidden="true">ⓘ</span>Registered couriers will immediately appear on the active workload board with zero assigned orders.</p>
+          <label className="courier-form-field"><span>Courier name <b aria-hidden="true">*</b></span><input value={fullName} maxLength={100} autoComplete="name" disabled={mutation.isPending} onChange={(event) => setFullName(event.target.value)} placeholder="Full name" /></label>
+          <label className="courier-form-field"><span>Email address <b aria-hidden="true">*</b></span><input ref={emailRef} type="email" value={email} maxLength={254} autoComplete="email" disabled={mutation.isPending} onChange={(event) => setEmail(event.target.value)} placeholder="courier@example.com" /></label>
+          {error === 'duplicate' && <div className="courier-form-alert" role="alert">An account already exists for this email address. Use a new email address.</div>}
+          {error === 'generic' && <div className="courier-form-alert" role="alert">The courier account could not be created. Check the details and try again.</div>}
+          <label className="courier-form-field"><span>Vehicle type <b aria-hidden="true">*</b></span><select value={vehicleType} disabled={mutation.isPending} onChange={(event) => setVehicleType(event.target.value)}><option value="">Select vehicle type</option>{COURIER_VEHICLE_TYPES.map((option) => <option key={option}>{option}</option>)}</select></label>
+          <label className="courier-form-field"><span>License plate <b aria-hidden="true">*</b></span><span className="courier-license-control"><input value={licensePlate} maxLength={COURIER_LICENSE_PLATE_MAX_LENGTH} placeholder="e.g. WP CAD-1234" disabled={mutation.isPending} aria-invalid={plateTouched && !plateValid || undefined} aria-describedby={plateTouched && !plateValid ? 'register-plate-error' : undefined} onChange={(event) => { setLicensePlate(event.target.value); setPlateTouched(true) }} onBlur={() => setLicensePlate(normalizeLicensePlate(licensePlate))} /><b aria-hidden="true">LK</b></span>{plateTouched && !plateValid && <small id="register-plate-error" className="courier-field-error">Enter a valid plate using letters, numbers, spaces or hyphens.</small>}</label>
+          <p className="courier-info-note"><span aria-hidden="true">ⓘ</span>A new active Courier account will be created and appear on the workload board with zero assigned orders.</p>
         </div>
         <footer className="courier-dialog-footer">
           <button type="button" className="dispatch-secondary-button" disabled={mutation.isPending} onClick={onClose}>Cancel</button>
-          <button type="submit" className="dispatch-primary-button courier-dialog-submit" disabled={!selectedUser || selectedIsDuplicate || !plateValid || mutation.isPending}>{mutation.isPending ? <><span className="dispatch-spinner" aria-hidden="true" />Registering…</> : '♙ Register courier'}</button>
+          <button type="submit" className="dispatch-primary-button courier-dialog-submit" disabled={!formValid || mutation.isPending}>{mutation.isPending ? <><span className="dispatch-spinner" aria-hidden="true" />Creating account…</> : '♙ Create courier'}</button>
         </footer>
-      </form>
+      </form>}
     </section>
   </div>
   return createPortal(content, document.body)

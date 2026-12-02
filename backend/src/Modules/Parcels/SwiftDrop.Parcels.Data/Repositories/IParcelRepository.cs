@@ -10,6 +10,7 @@ public interface IParcelRepository
     Task<Parcel?> GetByTrackingNumberAsync(string trackingNumber, CancellationToken ct);
     Task<IReadOnlyList<Parcel>> GetByCustomerIdAsync(Guid customerId, CancellationToken ct);
     Task<IReadOnlyList<DispatchableParcelSnapshot>> GetDispatchSnapshotAsync(CancellationToken ct);
+    Task<IReadOnlyList<ParcelReportingSnapshot>> GetReportingSnapshotAsync(CancellationToken ct);
     Task<Parcel?> GetMerchantOrderAsync(Guid merchantId, Guid parcelId, CancellationToken ct);
     Task<(IReadOnlyList<Parcel> Items, int TotalCount)> ListMerchantOrdersAsync(
         Guid merchantId, string? status, int offset, int limit, CancellationToken ct);

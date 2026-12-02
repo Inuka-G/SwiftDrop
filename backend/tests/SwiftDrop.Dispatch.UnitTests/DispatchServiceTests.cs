@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SwiftDrop.Dispatch.Business.Consumers;
 using SwiftDrop.Dispatch.Business.Services;
@@ -17,7 +18,9 @@ public sealed class DispatchServiceTests
     private readonly Mock<IParcelAssignmentGateway> parcels = new();
     private readonly Mock<IZoneLookup> zones = new();
     private readonly Mock<SwiftDrop.Parcels.Contracts.IParcelDispatchDirectory> parcelDirectory = new();
-    private DispatchService Create() => new(repository.Object, couriers.Object, parcels.Object, zones.Object, parcelDirectory.Object);
+    private readonly Mock<SwiftDrop.Identity.Contracts.ICourierAccountProvisioner> accountProvisioner = new();
+    private DispatchService Create() => new(repository.Object, couriers.Object, parcels.Object, zones.Object,
+        parcelDirectory.Object, NullLogger<DispatchService>.Instance, accountProvisioner.Object);
 
     [Fact]
     public async Task Unassigned_list_reconciles_current_parcels_before_querying_dispatch_projection()

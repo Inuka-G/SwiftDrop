@@ -17,6 +17,7 @@ public static class DispatchModule
         services.AddScoped<IValidator<ListParcelsRequest>, ListParcelsValidator>();
         services.AddScoped<IValidator<AssignCourierRequest>, AssignCourierValidator>();
         services.AddScoped<IValidator<RegisterCourierRequest>, RegisterCourierValidator>();
+        services.AddScoped<IValidator<RegisterNewCourierRequest>, RegisterNewCourierValidator>();
         services.AddScoped<IValidator<UpdateCourierRequest>, UpdateCourierValidator>();
         services.AddScoped<IValidator<ListCouriersRequest>, ListCouriersValidator>();
         services.AddDispatchBusiness(config);

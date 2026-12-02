@@ -19,6 +19,7 @@ public static class ParcelsBusinessExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IParcelService, ParcelService>();
         services.AddScoped<IParcelDispatchDirectory>(sp => (IParcelDispatchDirectory)sp.GetRequiredService<IParcelService>());
+        services.AddScoped<IParcelReportingDirectory>(sp => (IParcelReportingDirectory)sp.GetRequiredService<IParcelService>());
         services.AddScoped<IMerchantOrderQueries>(sp => sp.GetRequiredService<IParcelService>());
         services.AddScoped<IValidator<CreateParcelRequest>, CreateParcelValidator>();
 
