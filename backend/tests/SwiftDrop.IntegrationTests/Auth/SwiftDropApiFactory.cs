@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SwiftDrop.Dispatch.Business.Services;
+using SwiftDrop.SharedKernel.Messaging;
 
 namespace SwiftDrop.IntegrationTests.Auth;
 
@@ -18,8 +20,19 @@ public sealed class SwiftDropApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ConnectionStrings__Pricing", $"Data Source={Path.Combine(folder, "pricing.db")}");
         Environment.SetEnvironmentVariable("ConnectionStrings__Dispatch", $"Data Source={Path.Combine(folder, "dispatch.db")}");
         Environment.SetEnvironmentVariable("ConnectionStrings__Reporting", $"Data Source={Path.Combine(folder, "reporting.db")}");
+        Environment.SetEnvironmentVariable("ConnectionStrings__Merchants", $"Data Source={Path.Combine(folder, "merchants.db")}");
         Environment.SetEnvironmentVariable("ConnectionStrings__Parcels", $"Data Source={Path.Combine(folder, "parcels.db")}");
+        Environment.SetEnvironmentVariable("ConnectionStrings__Webhooks", $"Data Source={Path.Combine(folder, "webhooks.db")}");
+        Environment.SetEnvironmentVariable("Parcels__ProofStoragePath", Path.Combine(folder, "proofs"));
+        Environment.SetEnvironmentVariable("Parcels__Outbox__PollingIntervalMs", "100");
+
+        // Keep Google login switched off in tests, even on a computer that has the real secrets.
+        // A space is used because an empty value would delete the variable instead of overriding it.
+        Environment.SetEnvironmentVariable("Authentication__Google__ClientId", " ");
     }
+
+    /// Captures what the Parcels outbox publishes, standing in for RabbitMQ.
+    public RecordingEventPublisher Events { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -35,7 +48,20 @@ public sealed class SwiftDropApiFactory : WebApplicationFactory<Program>
             services.AddScoped<IParcelAssignmentGateway, TestParcelAssignmentGateway>();
             services.AddScoped<IDispatchEventPublisher, TestDispatchEventPublisher>();
             services.AddScoped<IZoneLookup, TestZoneLookup>();
+            services.RemoveAll<IIntegrationEventPublisher>();
+            services.AddSingleton<IIntegrationEventPublisher>(Events);
         });
+    }
+}
+
+public sealed class RecordingEventPublisher : IIntegrationEventPublisher
+{
+    public ConcurrentQueue<(Guid EventId, string RoutingKey, string Payload)> Published { get; } = new();
+
+    public Task PublishAsync(Guid eventId, string routingKey, string payloadJson, CancellationToken ct)
+    {
+        Published.Enqueue((eventId, routingKey, payloadJson));
+        return Task.CompletedTask;
     }
 }
 
@@ -49,7 +75,9 @@ internal sealed class TestCourierIdentityGateway : ICourierEligibilityGateway
 
 internal sealed class TestParcelAssignmentGateway : IParcelAssignmentGateway
 {
-    public Task<bool> AssignAsync(Guid parcelId, Guid courierId, CancellationToken ct) => Task.FromResult(true);
+    public Task<SwiftDrop.Parcels.Contracts.CourierAssignmentResult?> AssignAsync(Guid parcelId, Guid courierId, CancellationToken ct) =>
+        Task.FromResult<SwiftDrop.Parcels.Contracts.CourierAssignmentResult?>(
+            new(Guid.NewGuid(), DateTimeOffset.UtcNow));
 }
 
 internal sealed class TestDispatchEventPublisher : IDispatchEventPublisher

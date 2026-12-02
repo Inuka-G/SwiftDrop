@@ -14,6 +14,7 @@ namespace SwiftDrop.Dispatch.Api.Controllers;
 [Produces("application/json")]
 public sealed class CouriersController(IDispatchService dispatch,
     IValidator<RegisterCourierRequest> registerValidator,
+    IValidator<RegisterNewCourierRequest> registerNewValidator,
     IValidator<UpdateCourierRequest> updateValidator,
     IValidator<ListCouriersRequest> listValidator) : ControllerBase
 {
@@ -38,6 +39,22 @@ public sealed class CouriersController(IDispatchService dispatch,
         return CreatedAtAction(nameof(List), new { }, result.Profile);
     }
 
+    [HttpPost("register")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<ActionResult<CourierRegistrationResponse>> RegisterNew(RegisterNewCourierRequest request, CancellationToken ct)
+    {
+        await ValidateAsync(registerNewValidator, request, ct);
+        var result = await dispatch.RegisterNewCourierAsync(request.FullName, request.Email,
+            request.VehicleType, request.LicensePlate, ct);
+        if (!result.IsSuccess)
+        {
+            if (result.Failure == DispatchFailure.CourierAccountAlreadyExists)
+                throw new ConflictException("An account already exists for this email address.");
+            throw ToException(result.Failure!.Value);
+        }
+        return CreatedAtAction(nameof(List), new { }, new CourierRegistrationResponse(result.Profile!, result.InitialPassword!));
+    }
+
     [HttpPatch("{courierId:guid}")]
     public async Task<ActionResult<CourierProfileDto>> Update(Guid courierId, UpdateCourierRequest request, CancellationToken ct)
     {
@@ -48,11 +65,20 @@ public sealed class CouriersController(IDispatchService dispatch,
         return Ok(result.Profile);
     }
 
+    [HttpDelete("{courierId:guid}")]
+    public async Task<IActionResult> Delete(Guid courierId, CancellationToken ct)
+    {
+        var result = await dispatch.DeleteCourierAsync(courierId, ct);
+        if (!result.IsSuccess) throw ToException(result.Failure!.Value);
+        return NoContent();
+    }
+
     private static Exception ToException(DispatchFailure failure) => failure switch
     {
         DispatchFailure.CourierAlreadyRegistered => new ConflictException("Courier profile already exists."),
         DispatchFailure.CourierProfileNotFound => new NotFoundException("Courier profile was not found."),
         DispatchFailure.CourierNotEligible => new ForbiddenException("User is not an active courier."),
+        DispatchFailure.CourierHasActiveDeliveries => new ConflictException("Courier cannot be removed while active deliveries are assigned. Reassign or complete the deliveries first."),
         DispatchFailure.ZoneNotFound => new NotFoundException("Zone was not found."),
         DispatchFailure.ConcurrencyConflict => new ConflictException("Courier profile changed concurrently. Reload and try again."),
         _ => new BadRequestException("Courier profile request is invalid.")
@@ -64,3 +90,5 @@ public sealed class CouriersController(IDispatchService dispatch,
         if (!result.IsValid) throw new BadRequestException(string.Join(" ", result.Errors.Select(e => e.ErrorMessage)));
     }
 }
+
+public sealed record CourierRegistrationResponse(SwiftDrop.Dispatch.Contracts.CourierProfileDto Courier, string InitialPassword);
