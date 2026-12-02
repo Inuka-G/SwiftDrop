@@ -21,7 +21,12 @@ public static class PricingDataExtensions
         using var scope = sp.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PricingDbContext>();
 
-        await db.Database.MigrateAsync();
+        // Postgres: all modules share one database, so create this module's tables directly.
+        // SQLite (dev): keep using the existing migrations.
+        if (db.Database.IsNpgsql())
+            await db.EnsureModuleCreatedAsync();
+        else
+            await db.Database.MigrateAsync();
         
         if (seed) await PricingDbSeeder.SeedAsync(db);
     }

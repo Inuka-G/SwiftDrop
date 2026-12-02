@@ -20,7 +20,7 @@ public static class MerchantsDataExtensions
     {
         using var scope = sp.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MerchantsDbContext>();
-        await db.Database.EnsureCreatedAsync();
+        await db.EnsureModuleCreatedAsync();
 
         try
         {

@@ -20,7 +20,7 @@ public static class DispatchDataExtensions
     {
         using var scope = sp.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DispatchDbContext>();
-        await db.Database.EnsureCreatedAsync();
+        await db.EnsureModuleCreatedAsync();
 
         if (!db.Database.IsNpgsql())
         {
