@@ -55,6 +55,7 @@ export const ROLE_HOME: Record<string, string> = {
   [ROLES.merchant]: '/merchant/portal',
   [ROLES.courier]: '/courier',
   [ROLES.admin]: '/admin',
+  [ROLES.dispatcher]: '/admin/dispatch',
 }
 
 export function homePathForRole(role: string): string {
