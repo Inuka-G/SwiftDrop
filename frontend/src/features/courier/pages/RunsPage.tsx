@@ -3,95 +3,106 @@ import { Link } from 'react-router-dom'
 import { getErrorMessage } from '../../../lib/axios'
 import { useAuth } from '../../identity'
 import { Icon } from '../components/Icon'
-import { StopCard } from '../components/StopCard'
-import { TopBar } from '../components/TopBar'
-import { isClosed } from '../components/statusMeta'
+import { NextStopCard } from '../components/NextStopCard'
+import { RouteBoard } from '../components/RouteBoard'
+import { RunPipeline } from '../components/RunPipeline'
+import { CashPanel, LatestUpdates, LoadPanel } from '../components/RunSidePanels'
+import { isClosed, nextStopOf } from '../components/statusMeta'
 import { useCourierDeliveries } from '../hooks/useCourierDeliveries'
-import { useTodayLedger } from '../hooks/useTodayLedger'
+import { useIsWide } from '../hooks/useIsWide'
 
 /**
- * Today's runs. "active" lists stops still to do; "completed" lists those delivered
- * or failed today. Stop numbers follow the order the dispatcher assigned them.
+ * The courier's day. "active" is the working view: the next stop, the remaining route and the
+ * cash to collect. "completed" lists what was delivered or failed today. Stop numbers follow the
+ * order the dispatcher assigned them.
  */
 export function RunsPage({ view }: { view: 'active' | 'completed' }) {
   const { user } = useAuth()
-  const [today] = useState(() => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date()))
+  const wide = useIsWide()
+  const [today] = useState(() => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))
   const { data: deliveries = [], isLoading, isError, error, refetch, isFetching, dataUpdatedAt } =
     useCourierDeliveries()
-  const ledger = useTodayLedger(deliveries)
 
-  const stops = deliveries
-    .map((delivery, index) => ({ delivery, stopNumber: index + 1 }))
-    .filter(({ delivery }) => (view === 'active') !== isClosed(delivery.currentStatus))
+  const allStops = deliveries.map((delivery, index) => ({ delivery, stopNumber: index + 1 }))
+  const stops = allStops.filter(({ delivery }) => (view === 'active') !== isClosed(delivery.currentStatus))
+  const next = view === 'active' ? nextStopOf(deliveries) : null
+  const firstName = user?.fullName?.split(' ')[0]
 
   return (
-    <>
-      <TopBar
-        eyebrow={<>Active run · {today}</>}
-        title={view === 'active' ? 'My Runs' : 'Completed Today'}
-        action={
-          <Link className="avatar" to="/courier/shift" aria-label="Shift and profile">
+    <div className="cd-page">
+      <header className="cd-head">
+        <div>
+          <h1>{view === 'active' ? `${greeting()}${firstName ? `, ${firstName}` : ''}` : 'Finished today'}</h1>
+          <p className="muted">{today}, {runSummary(deliveries.length, stops.length, view)}</p>
+        </div>
+        <div className="cd-head-actions">
+          {dataUpdatedAt > 0 && (
+            <span className="muted small">
+              Updated {new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(dataUpdatedAt)}
+            </span>
+          )}
+          <button className="btn btn-soft cd-refresh" type="button" onClick={() => void refetch()} disabled={isFetching}
+            aria-label="Refresh deliveries">
+            <span className={isFetching ? 'spin' : undefined}><Icon name="refresh" size={18} /></span>
+            <span className="cd-refresh-text">Refresh</span>
+          </button>
+          <Link className="avatar cd-mobile-only" to="/courier/shift" aria-label="Shift and profile">
             {initials(user?.fullName)}
           </Link>
-        }
-      />
+        </div>
+      </header>
 
-      <section className="card ledger-card" aria-label="Today's progress">
-        <div className="ledger-head">
-          <div>
-            <p className="label">Deliveries</p>
-            <p className="ledger-value">
-              {ledger.closed} <span>/ {ledger.total} runs</span>
-            </p>
-          </div>
-          <button className="icon-button" type="button" onClick={() => void refetch()} disabled={isFetching}
-            aria-label="Refresh deliveries">
-            <span className={isFetching ? 'spin' : undefined}><Icon name="refresh" /></span>
-          </button>
-        </div>
-        <div className="progress" role="progressbar" aria-valuenow={ledger.percentDone} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${ledger.percentDone}%` }} />
-        </div>
-        <div className="ledger-chips">
-          <span className="pill">{ledger.toPickUp} to pick up</span>
-          <span className="pill pill-primary">{ledger.onTheRoad} on the road</span>
-          <span className="pill pill-success">{ledger.delivered} delivered</span>
-          {ledger.failed > 0 && <span className="pill pill-danger">{ledger.failed} failed</span>}
-        </div>
-        {dataUpdatedAt > 0 && (
-          <p className="muted small">
-            Updated {new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(dataUpdatedAt)}
-          </p>
-        )}
-      </section>
+      <RunPipeline deliveries={deliveries} />
 
       {isError ? (
         <section className="card" role="alert">
-          <p className="form-error">{getErrorMessage(error)}</p>
+          <p className="form-error">Your deliveries could not be loaded: {getErrorMessage(error)}</p>
           <button className="btn btn-primary btn-block" type="button" onClick={() => void refetch()}>
             Try again
           </button>
         </section>
       ) : isLoading ? (
         <p className="empty-state">Loading your deliveries…</p>
-      ) : stops.length === 0 ? (
-        <div className="empty-state">
-          <Icon name={view === 'active' ? 'truck' : 'checkCircle'} size={32} />
-          <p>
-            {view === 'active'
-              ? 'No open deliveries. New assignments from dispatch will appear here.'
-              : 'Nothing delivered or failed yet today.'}
-          </p>
+      ) : deliveries.length === 0 ? (
+        <div className="empty-state cd-panel">
+          <Icon name="truck" size={32} />
+          <p>No parcels assigned yet. New assignments from dispatch appear here automatically.</p>
         </div>
       ) : (
-        <div className="stop-list">
-          {stops.map(({ delivery, stopNumber }) => (
-            <StopCard key={delivery.id} delivery={delivery} stopNumber={stopNumber} />
-          ))}
+        <div className="cd-grid">
+          <div className="cd-main">
+            {next && <NextStopCard delivery={next.delivery} stopNumber={next.stopNumber} total={deliveries.length} />}
+            {view === 'active' && !next && (
+              <section className="cd-panel cd-done">
+                <Icon name="checkCircle" size={28} />
+                <div>
+                  <h2>Run complete</h2>
+                  <p className="muted">Every parcel is delivered or reported. Hand over collected cash at the depot.</p>
+                </div>
+              </section>
+            )}
+            <RouteBoard stops={stops} view={view} wide={wide} />
+          </div>
+          <aside className="cd-side" aria-label="Run details">
+            <CashPanel deliveries={deliveries} />
+            <LoadPanel deliveries={deliveries} />
+            <LatestUpdates deliveries={deliveries} />
+          </aside>
         </div>
       )}
-    </>
+    </div>
   )
+}
+
+function greeting() {
+  const hour = new Date().getHours()
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+function runSummary(total: number, shown: number, view: 'active' | 'completed') {
+  if (view === 'completed') return `${shown} of ${total} parcels closed`
+  if (total === 0) return 'no parcels yet'
+  return `${shown} of ${total} parcels still to go`
 }
 
 function initials(name?: string) {

@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom'
 import type { CourierDelivery } from '../types/courier.types'
 import { ContactActions } from './ContactActions'
 import { Icon } from './Icon'
+import { NextStepAction } from './NextStepAction'
 import { StatusBadge } from './StatusBadge'
-import { currentStop, formatCurrency } from './statusMeta'
+import { areaOf, currentStop, formatCurrency } from './statusMeta'
 
-/** One delivery in the Runs list. Shows the stop the courier must go to next. */
+/** One delivery in the Runs list on a phone. Shows the stop to go to next and the one action that moves it on. */
 export function StopCard({ delivery, stopNumber }: { delivery: CourierDelivery; stopNumber: number }) {
   const stop = currentStop(delivery)
+  const awaitingPickup = delivery.currentStatus === 'Created'
 
   return (
     <article className="card stop-card">
@@ -23,6 +25,12 @@ export function StopCard({ delivery, stopNumber }: { delivery: CourierDelivery; 
           <Icon name="pin" size={16} />
           {stop.address}
         </p>
+        {awaitingPickup && (
+          <p className="stop-then">
+            <Icon name="chevron" size={14} />
+            Then deliver to <strong>{delivery.recipientName}</strong> · {areaOf(delivery.dropoffAddress)}
+          </p>
+        )}
         <div className="stop-card-meta">
           <span>
             {delivery.weightKg} kg · {delivery.sizeCategory}
@@ -32,7 +40,10 @@ export function StopCard({ delivery, stopNumber }: { delivery: CourierDelivery; 
           )}
         </div>
       </Link>
-      {stop.phone && <ContactActions phone={stop.phone} address={stop.address} />}
+      <div className="stop-card-actions">
+        <NextStepAction delivery={delivery} />
+        {stop.phone && <ContactActions phone={stop.phone} address={stop.address} labelled />}
+      </div>
     </article>
   )
 }

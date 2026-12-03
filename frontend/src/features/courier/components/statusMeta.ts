@@ -36,6 +36,36 @@ export const FAILURE_REASON_LABELS: Record<FailureReason, string> = {
   Other: 'Other (describe in notes)',
 }
 
+/** The stages of a courier's day, in order. Picked up and in transit read as one stage to the courier. */
+export const PIPELINE: { key: string; label: string; statuses: ParcelStatus[] }[] = [
+  { key: 'pickup', label: 'To pick up', statuses: ['Created'] },
+  { key: 'transit', label: 'In transit', statuses: ['PickedUp', 'InTransit'] },
+  { key: 'out', label: 'Out for delivery', statuses: ['OutForDelivery'] },
+  { key: 'delivered', label: 'Delivered', statuses: ['Delivered'] },
+  { key: 'failed', label: 'Failed', statuses: ['Failed'] },
+]
+
+/** The town at the end of an address ("No. 33, Peradeniya Road, Kandy" -> "Kandy"). */
+export function areaOf(address: string) {
+  const parts = address.split(',').map((p) => p.trim()).filter(Boolean)
+  return parts[parts.length - 1] ?? address
+}
+
+export function formatTime(iso: string | null | undefined) {
+  if (!iso) return '–'
+  return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date(iso))
+}
+
+/** The stop to drive to now: anything already on the road first, then the next pickup. */
+export function nextStopOf(deliveries: CourierDelivery[]) {
+  const order: ParcelStatus[] = ['OutForDelivery', 'InTransit', 'PickedUp', 'Created']
+  for (const status of order) {
+    const index = deliveries.findIndex((d) => d.currentStatus === status)
+    if (index >= 0) return { delivery: deliveries[index], stopNumber: index + 1 }
+  }
+  return null
+}
+
 export function isClosed(status: ParcelStatus): boolean {
   return status === 'Delivered' || status === 'Failed'
 }
