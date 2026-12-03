@@ -23,8 +23,22 @@ public static class ModuleDbContextExtensions
             }
             else
             {
-                var cs = config.GetConnectionString(module) ?? $"Data Source={module.ToLowerInvariant()}.db";
-                options.UseSqlite(cs);
+                var connectionString = config.GetConnectionString(module);
+                if (string.IsNullOrWhiteSpace(connectionString))
+                {
+                    var dataDirectory = config["Database:SqliteDirectory"];
+                    if (string.IsNullOrWhiteSpace(dataDirectory))
+                    {
+                        dataDirectory = Path.Combine(AppContext.BaseDirectory, "data");
+                    }
+
+                    Directory.CreateDirectory(dataDirectory);
+
+                    var databasePath = Path.Combine(dataDirectory, $"{module.ToLowerInvariant()}.db");
+                    connectionString = $"Data Source={databasePath}";
+                }
+
+                options.UseSqlite(connectionString);
             }
         });
 

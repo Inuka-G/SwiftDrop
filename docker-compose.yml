@@ -1,0 +1,108 @@
+# Run everything:   docker compose up --build
+# Stop:             docker compose down        (add -v to also wipe the database)
+#
+# Frontend  -> http://localhost:5173
+# Backend   -> http://localhost:5017/swagger
+# RabbitMQ  -> http://localhost:15672   (user/password from .env)
+
+name: swiftdrop
+
+services:
+  postgres:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-swiftdrop}
+      POSTGRES_USER: ${POSTGRES_USER:-swiftdrop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/01-schemas.sql:ro
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/backend.Dockerfile
+    image: swiftdrop-backend:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      # SQLite databases are stored in /app/data (persisted in the sqlitedata volume)
+      Database__Provider: Sqlite
+      Database__SqliteDirectory: /app/data
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-swiftdrop};Username=${POSTGRES_USER:-swiftdrop};Password=${POSTGRES_PASSWORD:-change_me_postgres}"
+      # RabbitMQ - the Messaging owner must read these names (or tell us theirs)
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__Port: "5672"
+      RabbitMQ__Username: ${RABBITMQ_USER:-guest}
+      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-guest}
+      Notifications__Email__Enabled: "${NOTIFICATION_EMAIL_ENABLED:-false}"
+      Notifications__Email__Host: ${NOTIFICATION_SMTP_HOST:-mailpit}
+      Notifications__Email__Port: "${NOTIFICATION_SMTP_PORT:-1025}"
+      Notifications__Email__EnableSsl: "${NOTIFICATION_SMTP_ENABLE_SSL:-false}"
+      Notifications__Email__Username: ${NOTIFICATION_SMTP_USERNAME:-}
+      Notifications__Email__Password: ${NOTIFICATION_SMTP_PASSWORD:-}
+      Notifications__Email__FromAddress: ${NOTIFICATION_EMAIL_FROM:-notifications@example.test}
+      Notifications__Email__TrackingBaseUrl: ${NOTIFICATION_TRACKING_BASE_URL:-http://localhost:5173}
+    volumes:
+      - uploads:/app/uploads
+      - sqlitedata:/app/data
+    ports:
+      - "${BACKEND_PORT:-5017}:8080"
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    profiles: ["email"]
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infrastructure/frontend.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://ec2-13-50-100-60.eu-north-1.compute.amazonaws.com:5017/api/v1}
+        VITE_REALTIME_HUB_URL: ${VITE_REALTIME_HUB_URL:-http://ec2-13-50-100-60.eu-north-1.compute.amazonaws.com:5017/hubs/tracking}
+        VITE_BACKEND_ORIGIN: ${VITE_BACKEND_ORIGIN:-http://ec2-13-50-100-60.eu-north-1.compute.amazonaws.com:5017}
+        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
+    image: swiftdrop-frontend:latest
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
+volumes:
+  pgdata:
+  rabbitmqdata:
+  uploads:
+  sqlitedata:
